@@ -1,0 +1,14 @@
+# Sail project modules given to the Lean backend (riscv.sail_project leaf modules; their
+# requires are pulled in). postlude itself requires FD_instructions, Zicfiss_insts,
+# Zicfilp_insts, Zicbom_insts, Zicboz, H_insts, Zaamo and Zalrsc, so those instructions
+# are in the generated `instruction` type; regen/config.json reports them unsupported.
+postlude
+main
+I_insts
+M_insts
+Zaamo
+Zalrsc
+Zicsr_insts
+Zifencei
+Zicntr
+H_insts

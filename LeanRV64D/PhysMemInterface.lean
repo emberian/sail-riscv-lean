@@ -1,35 +1,38 @@
+import LeanRV64D.LeanRV64D
+import LeanRV64D.Vector
 import LeanRV64D.Prelude
 import LeanRV64D.Errors
+import LeanRV64D.MemAddrtype
 import LeanRV64D.MemMetadata
-import LeanRV64D.ReadWriteV1
+import LeanRV64D.VmemTypes
 
 set_option maxHeartbeats 1_000_000_000
 set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
+namespace LeanRV64D
 
-namespace LeanRV64D.Functions
+open ArchSem
 
-open zvk_vsm4r_funct6
-open zvk_vsha2_funct6
-open zvk_vaesem_funct6
-open zvk_vaesef_funct6
-open zvk_vaesdm_funct6
-open zvk_vaesdf_funct6
-open zvabd_vwabda_func6
-open zvabd_vabd_func6
-open zicondop
+namespace Functions
+
 open xRET_type
 open wxfunct6
 open wvxfunct6
 open wvvfunct6
 open wvfunct6
-open wrsop
 open write_kind
 open wmvxfunct6
 open wmvvfunct6
@@ -44,6 +47,7 @@ open vvmfunct6
 open vvmcfunct6
 open vvfunct6
 open vvcmpfunct6
+open vstart_class
 open vregno
 open vregidx
 open vmlsop
@@ -62,10 +66,12 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
-open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -85,7 +91,6 @@ open nxsfunct6
 open nxfunct6
 open nvsfunct6
 open nvfunct6
-open ntl_type
 open nisfunct6
 open nifunct6
 open mvxmafunct6
@@ -96,10 +101,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -142,9 +150,9 @@ open f_bin_op_x_S
 open f_bin_op_f_S
 open f_bin_f_op_H
 open f_bin_f_op_D
-open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -153,55 +161,75 @@ open cbop_zicbop
 open cbop_zicbom
 open cbie
 open cacheop
-open bropw_zbb
-open brop_zbs
-open brop_zbkb
-open brop_zbb
 open breakpoint_cause
 open bop
-open biop_zbs
-open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
+open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
 open Register
 open RV32ZdinxOddRegisterReservedBehavior
+open Privileged_ISA_Version
 open Privilege
+open PointerMaskingMode
 open PmpWriteOnlyReservedBehavior
 open PmpAddrMatchType
 open PTW_Error
 open PTE_Check
+open PM_Ext
+open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
+open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
+open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
 open FeatureEnabledResult
 open FcsrRmReservedBehavior
 open Ext_DataAddr_Check
 open ExtStatus
+open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 def undefined_write_kind (_ : Unit) : SailM write_kind := do
   (internal_pick
@@ -284,87 +312,68 @@ def num_of_barrier_kind (arg_ : barrier_kind) : Int :=
   | .Barrier_RISCV_tso => 9
   | .Barrier_RISCV_i => 10
 
-def undefined_RISCV_strong_access (_ : Unit) : SailM RISCV_strong_access := do
-  (pure { variety := ← (undefined_Access_variety ()) })
-
 /-- Type quantifiers: width : Nat, width ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
-def write_ram (wk : write_kind) (app_1 : physaddr) (width : Nat) (data : (BitVec (8 * width))) (meta' : Unit) : SailM Bool := do
-  let .Physaddr addr := app_1
+def write_ram (wk : write_kind) (access : (MemoryAccessType mem_payload)) (app_2 : physaddr) (width : Nat) (data : (BitVec (8 * width))) (meta' : Unit) : SailM Bool := do
+  let .Physaddr addr := app_2
   let request ← (( do
-    (pure { access_kind := ← match wk with
-              | .Write_plain =>
-                (pure (AK_explicit
-                    { variety := AV_plain
-                      strength := AS_normal }))
+    (pure { access_kind := ← (do 
+              match wk with
               | .Write_RISCV_release =>
-                (internal_error "core/phys_mem_interface.sail" 90 "Write_RISCV_release is unused")
+                (internal_error "core/phys_mem_interface.sail" 146 "Write_RISCV_release is unused")
               | .Write_RISCV_strong_release =>
-                (internal_error "core/phys_mem_interface.sail" 91
+                (internal_error "core/phys_mem_interface.sail" 147
                   "Write_RISCV_strong_release is unused")
-              | .Write_RISCV_conditional =>
-                (pure (AK_explicit
-                    { variety := AV_exclusive
-                      strength := AS_normal }))
-              | .Write_RISCV_conditional_release =>
-                (pure (AK_explicit
-                    { variety := AV_exclusive
-                      strength := AS_rel_or_acq }))
-              | .Write_RISCV_conditional_strong_release =>
-                (pure (AK_arch { variety := AV_exclusive }))
-            va := none
-            pa := addr
-            translation := ()
+              | _ => (pure (AK_Write (wk, access))))
+            address := addr
+            address_space := ()
             size := width
-            value := (some data)
-            tag := none }) ) : SailM
-    (Mem_write_request width 64 physaddrbits Unit RISCV_strong_access) )
-  match (← (sail_mem_write request)) with
+            num_tag := 0 }) ) : SailM (Mem_request width 0 physaddrbits_len Unit access_kind) )
+  match (← (sail_mem_write request (to_bytes_le (n := width) data) #v[])) with
   | .Ok _ =>
     (let _ : Unit := (__WriteRAM_Meta addr width meta')
     (pure true))
   | .Err () => (pure false)
 
-/-- Type quantifiers: _width : Nat, 0 < _width ∧ _width ≤ max_mem_access -/
-def write_ram_ea (_wk : write_kind) (app_1 : physaddr) (_width : Nat) : Unit :=
-  let .Physaddr _addr := app_1
-  ()
+/-- Type quantifiers: width : Nat, 0 < width ∧ width ≤ max_mem_access -/
+def write_ram_ea (wk : write_kind) (access : (MemoryAccessType mem_payload)) (app_2 : physaddr) (width : Nat) : SailM Unit := do
+  let .Physaddr addr := app_2
+  let request ← (( do
+    (pure { access_kind := ← (do 
+              match wk with
+              | .Write_RISCV_release =>
+                (internal_error "core/phys_mem_interface.sail" 183 "Write_RISCV_release is unused")
+              | .Write_RISCV_strong_release =>
+                (internal_error "core/phys_mem_interface.sail" 184
+                  "Write_RISCV_strong_release is unused")
+              | _ => (pure (AK_Write (wk, access))))
+            address := addr
+            address_space := ()
+            size := width
+            num_tag := 0 }) ) : SailM (Mem_request width 0 physaddrbits_len Unit access_kind) )
+  (sail_mem_address_announce request)
 
-/-- Type quantifiers: k_ex820549_ : Bool, width : Nat, width ≥ 0, 0 < width ∧
+/-- Type quantifiers: k_ex21382396_ : Bool, width : Nat, width ≥ 0, 0 < width ∧
   width ≤ max_mem_access -/
-def read_ram (rk : read_kind) (app_1 : physaddr) (width : Nat) (read_meta : Bool) : SailM ((BitVec (8 * width)) × Unit) := do
-  let .Physaddr addr := app_1
+def read_ram (rk : read_kind) (access : (MemoryAccessType mem_payload)) (app_2 : physaddr) (width : Nat) (read_meta : Bool) : SailM ((BitVec (8 * width)) × Unit) := do
+  let .Physaddr addr := app_2
   let meta' :=
     if (read_meta : Bool)
     then (__ReadRAM_Meta addr width)
     else default_meta
   let request ← (( do
-    (pure { access_kind := ← match rk with
-              | .Read_plain =>
-                (pure (AK_explicit
-                    { variety := AV_plain
-                      strength := AS_normal }))
-              | .Read_ifetch => (pure (AK_ifetch ()))
+    (pure { access_kind := ← (do 
+              match rk with
               | .Read_RISCV_acquire =>
-                (internal_error "core/phys_mem_interface.sail" 131 "Read_RISCV_acquire is unused")
+                (internal_error "core/phys_mem_interface.sail" 219 "Read_RISCV_acquire is unused")
               | .Read_RISCV_strong_acquire =>
-                (internal_error "core/phys_mem_interface.sail" 132
+                (internal_error "core/phys_mem_interface.sail" 220
                   "Read_RISCV_strong_acquire is unused")
-              | .Read_RISCV_reserved =>
-                (pure (AK_explicit
-                    { variety := AV_exclusive
-                      strength := AS_normal }))
-              | .Read_RISCV_reserved_acquire =>
-                (pure (AK_explicit
-                    { variety := AV_exclusive
-                      strength := AS_rel_or_acq }))
-              | .Read_RISCV_reserved_strong_acquire => (pure (AK_arch { variety := AV_exclusive }))
-            va := none
-            pa := addr
-            translation := ()
+              | _ => (pure (AK_Read (rk, access))))
+            address := addr
+            address_space := ()
             size := width
-            tag := false }) ) : SailM
-    (Mem_read_request width 64 physaddrbits Unit RISCV_strong_access) )
+            num_tag := 0 }) ) : SailM (Mem_request width 0 physaddrbits_len Unit access_kind) )
   match (← (sail_mem_read request)) with
-  | .Ok (value, _) => (pure (value, meta'))
+  | .Ok (value, _) => (pure ((from_bytes_le (n := width) value), meta'))
   | .Err () => throw Error.Exit
 

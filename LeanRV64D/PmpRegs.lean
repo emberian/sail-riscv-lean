@@ -1,7 +1,9 @@
-import LeanRV64D.Flow
+import LeanRV64D.LeanRV64D
+import LeanRV64D.Arith
 import LeanRV64D.Prelude
 import LeanRV64D.Errors
 import LeanRV64D.Xlen
+import LeanRV64D.MemAddrtype
 import LeanRV64D.PlatformConfig
 import LeanRV64D.SysRegs
 
@@ -10,28 +12,28 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
+namespace LeanRV64D
 
-namespace LeanRV64D.Functions
+open ArchSem
 
-open zvk_vsm4r_funct6
-open zvk_vsha2_funct6
-open zvk_vaesem_funct6
-open zvk_vaesef_funct6
-open zvk_vaesdm_funct6
-open zvk_vaesdf_funct6
-open zvabd_vwabda_func6
-open zvabd_vabd_func6
-open zicondop
+namespace Functions
+
 open xRET_type
 open wxfunct6
 open wvxfunct6
 open wvvfunct6
 open wvfunct6
-open wrsop
 open write_kind
 open wmvxfunct6
 open wmvvfunct6
@@ -46,6 +48,7 @@ open vvmfunct6
 open vvmcfunct6
 open vvfunct6
 open vvcmpfunct6
+open vstart_class
 open vregno
 open vregidx
 open vmlsop
@@ -64,10 +67,12 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
-open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -87,7 +92,6 @@ open nxsfunct6
 open nxfunct6
 open nvsfunct6
 open nvfunct6
-open ntl_type
 open nisfunct6
 open nifunct6
 open mvxmafunct6
@@ -98,10 +102,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -144,9 +151,9 @@ open f_bin_op_x_S
 open f_bin_op_f_S
 open f_bin_f_op_H
 open f_bin_f_op_D
-open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -155,57 +162,75 @@ open cbop_zicbop
 open cbop_zicbom
 open cbie
 open cacheop
-open bropw_zbb
-open brop_zbs
-open brop_zbkb
-open brop_zbb
 open breakpoint_cause
 open bop
-open biop_zbs
-open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
+open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
 open Register
 open RV32ZdinxOddRegisterReservedBehavior
+open Privileged_ISA_Version
 open Privilege
+open PointerMaskingMode
 open PmpWriteOnlyReservedBehavior
 open PmpAddrMatchType
 open PTW_Error
 open PTE_Check
+open PM_Ext
+open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
+open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
+open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
 open FeatureEnabledResult
 open FcsrRmReservedBehavior
 open Ext_DataAddr_Check
 open ExtStatus
+open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
-
-def sys_pmp_count : Int := 16
+open Allowed_Accesses
+open AllowedCBIE
 
 def sys_pmp_usable_count : Nat := 16
 
@@ -237,7 +262,7 @@ def pmpAddrMatchType_encdec_forwards (arg_ : PmpAddrMatchType) : (BitVec 2) :=
   | .NAPOT => 0b11#2
 
 def pmpAddrMatchType_encdec_backwards (arg_ : (BitVec 2)) : PmpAddrMatchType :=
-  match arg_ with
+  match (arg_ : BitVec 2) with
   | 0b00 => OFF
   | 0b01 => TOR
   | 0b10 => NA4
@@ -251,7 +276,7 @@ def pmpAddrMatchType_encdec_forwards_matches (arg_ : PmpAddrMatchType) : Bool :=
   | .NAPOT => true
 
 def pmpAddrMatchType_encdec_backwards_matches (arg_ : (BitVec 2)) : Bool :=
-  match arg_ with
+  match (arg_ : BitVec 2) with
   | 0b00 => true
   | 0b01 => true
   | 0b10 => true
@@ -266,7 +291,7 @@ def Mk_Pmpcfg_ent (v : (BitVec 8)) : (BitVec 8) :=
 
 /-- Type quantifiers: n : Nat, 0 ≤ n ∧ n ≤ 15 -/
 def pmpReadCfgReg (n : Nat) : SailM (BitVec 64) := do
-  assert ((Int.tmod n 2) == 0) "Unexpected pmp config reg read"
+  sail_assert ((Int.tmod n 2) == 0) "Unexpected pmp config reg read"
   (pure ((GetElem?.getElem! (← readReg pmpcfg_n) ((n *i 4) +i 7)) +++ ((GetElem?.getElem!
           (← readReg pmpcfg_n) ((n *i 4) +i 6)) +++ ((GetElem?.getElem! (← readReg pmpcfg_n)
             ((n *i 4) +i 5)) +++ ((GetElem?.getElem! (← readReg pmpcfg_n) ((n *i 4) +i 4)) +++ ((GetElem?.getElem!
@@ -280,7 +305,7 @@ def pmpReadAddrReg (n : Nat) : SailM (BitVec 64) := do
   let G := sys_pmp_grain
   let match_type ← do (pure (_get_Pmpcfg_ent_A (GetElem?.getElem! (← readReg pmpcfg_n) n)))
   let addr ← do (pure (GetElem?.getElem! (← readReg pmpaddr_n) n))
-  match (BitVec.access match_type 1) with
+  match ((BitVec.access match_type 1) : BitVec 1) with
   | 1 =>
     (if ((G ≥b 2) : Bool)
     then
@@ -306,17 +331,18 @@ def pmpWriteCfg (cfg : (BitVec 8)) (v : (BitVec 8)) : SailM (BitVec 8) := do
   then (pure cfg)
   else
     (do
-      let cfg := (Mk_Pmpcfg_ent (v &&& 0x9F#8))
+      let new_cfg := (Mk_Pmpcfg_ent (v &&& 0x9F#8))
       let cfg ← do
-        if ((((_get_Pmpcfg_ent_W cfg) == 1#1) && ((_get_Pmpcfg_ent_R cfg) == 0#1)) : Bool)
+        if ((((_get_Pmpcfg_ent_W new_cfg) == 1#1) && ((_get_Pmpcfg_ent_R new_cfg) == 0#1)) : Bool)
         then
           (do
             match pmp_write_only_reserved_behavior with
             | .PMP_Fatal => (reserved_behavior "pmpcfg with R=0,W=1")
             | .PMP_ClearPermissions =>
-              (pure (_update_Pmpcfg_ent_R (_update_Pmpcfg_ent_W (_update_Pmpcfg_ent_X cfg 0#1) 0#1)
-                  0#1)))
-        else (pure cfg)
+              (pure (_update_Pmpcfg_ent_R
+                  (_update_Pmpcfg_ent_W (_update_Pmpcfg_ent_X new_cfg 0#1) 0#1) 0#1))
+            | .PMP_Ignore => (pure cfg))
+        else (pure new_cfg)
       let mode_supported : Bool :=
         match (pmpAddrMatchType_encdec_backwards (_get_Pmpcfg_ent_A cfg)) with
         | .OFF => true
@@ -329,7 +355,7 @@ def pmpWriteCfg (cfg : (BitVec 8)) (v : (BitVec 8)) : SailM (BitVec 8) := do
 
 /-- Type quantifiers: n : Nat, 0 ≤ n ∧ n ≤ 15 -/
 def pmpWriteCfgReg (n : Nat) (v : (BitVec 64)) : SailM Unit := do
-  assert ((Int.tmod n 2) == 0) "Unexpected pmp config reg write"
+  sail_assert ((Int.tmod n 2) == 0) "Unexpected pmp config reg write"
   let loop_i_lower := 0
   let loop_i_upper := 7
   let mut loop_vars := ()
@@ -345,11 +371,11 @@ def pmpWriteCfgReg (n : Nat) (v : (BitVec 64)) : SailM Unit := do
       else (pure ())
   (pure loop_vars)
 
-/-- Type quantifiers: k_ex832500_ : Bool, k_ex832499_ : Bool -/
+/-- Type quantifiers: k_ex21382527_ : Bool, k_ex21382526_ : Bool -/
 def pmpWriteAddr (locked : Bool) (tor_locked : Bool) (reg : (BitVec 64)) (v : (BitVec 64)) : (BitVec 64) :=
   if ((locked || tor_locked) : Bool)
   then reg
-  else (zero_extend (m := 64) (Sail.BitVec.extractLsb v 53 0))
+  else (zero_extend (m := 64) (Sail.BitVec.extractLsb v (Min.min (physaddr_bits -i 3) 53) 0))
 
 /-- Type quantifiers: n : Nat, 0 ≤ n ∧ n ≤ 63 -/
 def pmpWriteAddrReg (n : Nat) (v : (BitVec 64)) : SailM Unit := do
@@ -357,9 +383,9 @@ def pmpWriteAddrReg (n : Nat) (v : (BitVec 64)) : SailM Unit := do
   then
     writeReg pmpaddr_n (vectorUpdate (← readReg pmpaddr_n) n
       (pmpWriteAddr (pmpLocked (GetElem?.getElem! (← readReg pmpcfg_n) n))
-        (← do
+        (← (do
           if (((n +i 1) <b 64) : Bool)
           then (pure (pmpTORLocked (GetElem?.getElem! (← readReg pmpcfg_n) (n +i 1))))
-          else (pure false)) (GetElem?.getElem! (← readReg pmpaddr_n) n) v))
+          else (pure false))) (GetElem?.getElem! (← readReg pmpaddr_n) n) v))
   else (pure ())
 

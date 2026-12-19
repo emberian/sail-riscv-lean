@@ -1,0 +1,4 @@
+SAIL_REPO=https://github.com/rems-project/sail.git
+SAIL_REV=e2275f8877e82c6d9ca1039d8ee1559603ea80a7
+SAIL_RISCV_REPO=https://github.com/riscv/sail-riscv.git
+SAIL_RISCV_REV=63268e3e764eba0fb5b2ae508a1ef15f25d35b33

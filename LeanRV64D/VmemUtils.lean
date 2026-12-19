@@ -1,11 +1,19 @@
+import LeanRV64D.LeanRV64D
+import LeanRV64D.Flow
+import LeanRV64D.Arith
 import LeanRV64D.Prelude
+import LeanRV64D.Xlen
 import LeanRV64D.MemAddrtype
 import LeanRV64D.PlatformConfig
 import LeanRV64D.Types
 import LeanRV64D.VmemTypes
 import LeanRV64D.AddrChecks
+import LeanRV64D.SyncException
+import LeanRV64D.SdtrigControl
+import LeanRV64D.PmUtils
 import LeanRV64D.SysControl
-import LeanRV64D.MemUtils
+import LeanRV64D.SplitAccessUtils
+import LeanRV64D.Pma
 import LeanRV64D.Mem
 import LeanRV64D.Vmem
 import LeanRV64D.InstsBegin
@@ -15,28 +23,28 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
+namespace LeanRV64D
 
-namespace LeanRV64D.Functions
+open ArchSem
 
-open zvk_vsm4r_funct6
-open zvk_vsha2_funct6
-open zvk_vaesem_funct6
-open zvk_vaesef_funct6
-open zvk_vaesdm_funct6
-open zvk_vaesdf_funct6
-open zvabd_vwabda_func6
-open zvabd_vabd_func6
-open zicondop
+namespace Functions
+
 open xRET_type
 open wxfunct6
 open wvxfunct6
 open wvvfunct6
 open wvfunct6
-open wrsop
 open write_kind
 open wmvxfunct6
 open wmvvfunct6
@@ -51,6 +59,7 @@ open vvmfunct6
 open vvmcfunct6
 open vvfunct6
 open vvcmpfunct6
+open vstart_class
 open vregno
 open vregidx
 open vmlsop
@@ -69,10 +78,12 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
-open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -92,7 +103,6 @@ open nxsfunct6
 open nxfunct6
 open nvsfunct6
 open nvfunct6
-open ntl_type
 open nisfunct6
 open nifunct6
 open mvxmafunct6
@@ -103,10 +113,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -149,9 +162,9 @@ open f_bin_op_x_S
 open f_bin_op_f_S
 open f_bin_f_op_H
 open f_bin_f_op_D
-open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -160,247 +173,398 @@ open cbop_zicbop
 open cbop_zicbom
 open cbie
 open cacheop
-open bropw_zbb
-open brop_zbs
-open brop_zbkb
-open brop_zbb
 open breakpoint_cause
 open bop
-open biop_zbs
-open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
+open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
 open Register
 open RV32ZdinxOddRegisterReservedBehavior
+open Privileged_ISA_Version
 open Privilege
+open PointerMaskingMode
 open PmpWriteOnlyReservedBehavior
 open PmpAddrMatchType
 open PTW_Error
 open PTE_Check
+open PM_Ext
+open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
+open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
+open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
 open FeatureEnabledResult
 open FcsrRmReservedBehavior
 open Ext_DataAddr_Check
 open ExtStatus
+open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
-def sys_misaligned_order_decreasing : Bool := false
+/-- Type quantifiers: k_ex21382957_ : Bool -/
+def plat_misaligned_exception (access : (MemoryAccessType mem_payload)) (res : Bool) : (Option misaligned_exception) :=
+  if ((is_amo_access access) : Bool)
+  then plat_misaligned_access.amo
+  else
+  (if (res : Bool)
+  then plat_misaligned_access.lrsc
+  else
+  (if ((is_vector_access access) : Bool)
+  then plat_misaligned_access.vector
+  else plat_misaligned_access.load_store))
 
-def sys_misaligned_byte_by_byte : Bool := false
+def is_vmem_active (eff_priv : Privilege) : SailM Bool := do
+  if ((privLevel_is_virtual eff_priv) : Bool)
+  then ((pure (bne (← (vsatp_mode ())) Bare)) <||> (do (pure (bne (← (hgatp_mode ())) HBare))))
+  else (pure (bne (← (satp_mode eff_priv)) Bare))
 
-def sys_misaligned_allowed_within_exp : Nat := 0
-
-/-- Type quantifiers: width : Nat, is_mem_width(width) -/
-def split_misaligned (vaddr : virtaddr) (width : Nat) : SailM (Int × Int) := do
-  let vaddr_bits := (bits_of_virtaddr vaddr)
-  if (((is_aligned_vaddr vaddr width) || (allowed_misaligned vaddr_bits width
-         sys_misaligned_allowed_within_exp)) : Bool)
-  then (pure (1, width))
+def exception_vaddr (access_info : AccessInfo) (typ_1 : virtaddr) (typ_2 : physaddr) (typ_3 : physaddr) : SailM (BitVec 64) := do
+  let .Virtaddr base_vaddr : virtaddr := typ_1
+  let .Physaddr base_paddr : physaddr := typ_2
+  let .Physaddr exc_paddr : physaddr := typ_3
+  if ((← (is_vmem_active access_info.eff_privilege)) : Bool)
+  then
+    (let offset := (Sail.BitVec.extractLsb (exc_paddr - base_paddr) (xlen -i 1) 0)
+    (pure (base_vaddr + offset)))
   else
     (do
-      if (sys_misaligned_byte_by_byte : Bool)
-      then (pure (width, 1))
+      let exc_paddr_is_valid ← do
+        (pure (is_valid_physaddr (← readReg pma_regions) (Physaddr exc_paddr)))
+      let exc_paddr := (Sail.BitVec.extractLsb exc_paddr (xlen -i 1) 0)
+      if (exc_paddr_is_valid : Bool)
+      then (pure exc_paddr)
       else
         (do
-          let bytes_per_access := (2 ^i (BitVec.countTrailingZeros vaddr_bits))
-          let num_accesses := (Int.tdiv width bytes_per_access)
-          assert (width == (num_accesses *i bytes_per_access)) "sys/vmem_utils.sail:63.51-63.52"
-          (pure (num_accesses, bytes_per_access))))
-
-/-- Type quantifiers: n : Int -/
-def misaligned_order (n : Int) : (Int × Int × Int) :=
-  if (sys_misaligned_order_decreasing : Bool)
-  then ((n -i 1), 0, (Neg.neg 1))
-  else (0, (n -i 1), 1)
-
-/-- Type quantifiers: k_ex841019_ : Bool -/
-def plat_misaligned_exception (access : (MemoryAccessType mem_payload)) (res : Bool) : SailM (Option misaligned_exception) := do
-  assert (not (is_amo_access access)) "sys/vmem_utils.sail:85.35-85.36"
-  if (res : Bool)
-  then (pure (some plat_misaligned_access.lrsc))
-  else
-    (if ((is_vector_access access) : Bool)
-    then (pure plat_misaligned_access.vector)
-    else (pure plat_misaligned_access.load_store))
-
-/-- Type quantifiers: k_ex841031_ : Bool, k_ex841030_ : Bool, k_ex841029_ : Bool, width : Nat, width
-  ≥ 0, is_mem_width(width) -/
-def vmem_read_addr (vaddr : virtaddr) (width : Nat) (access : (MemoryAccessType mem_payload)) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result (BitVec (8 * width)) ExecutionResult) := SailME.run do
-  if ((not (is_aligned_vaddr vaddr width)) : Bool)
-  then
-    (do
-      match (← (plat_misaligned_exception access res)) with
-      | .some .AccessFault =>
-        SailME.throw (← do
-            (pure (Err (← (memory_exception vaddr (E_Load_Access_Fault ()))))))
-      | .some .AlignmentException =>
-        SailME.throw (← do
-            (pure (Err (← (memory_exception vaddr (E_Load_Addr_Align ()))))))
-      | none => (pure ()))
-  else (pure ())
-  let (n, bytes) ← do (split_misaligned vaddr width)
-  let data := (zeros (n := ((8 *i n) *i bytes)))
-  let (first, last, step) := (misaligned_order n)
-  let i : Nat := first
-  let finished : Bool := false
-  let vaddr := (bits_of_virtaddr vaddr)
-  let (data, finished, i) ← (( do
-    let loop_vars ← untilFuelM (fuel :=n) (fun (data, finished, i) => (pure finished)) (data, finished, i)
-      fun (data, finished, i) => do
-        assert true "loop dummy assert"
-        let offset := i
-        let vaddr := (BitVec.addInt vaddr (offset *i bytes))
-        let data ← (( do
-          match (← (translateAddr (Virtaddr vaddr) access)) with
-          | .Err (e, _) =>
-            SailME.throw (← do
-                (pure (Err (← (memory_exception (Virtaddr vaddr) e)))))
-          | .Ok (paddr, pbmt, _) =>
+          match plat_invalid_physical_address with
+          | none => (pure exc_paddr)
+          | .some inv_addr =>
             (do
-              match (← (mem_read access pbmt paddr bytes aq rl res)) with
-              | .Err e =>
-                SailME.throw (← do
-                    (pure (Err (← (memory_exception (Virtaddr vaddr) e)))))
-              | .Ok v =>
-                (do
+              let trimmed_exc_paddr :=
+                (exc_paddr &&& (zero_extend (m := (((64 -i 1) -i 0) +i 1))
+                    (ones (n := physaddr_bits))))
+              if ((not
+                   (is_valid_physaddr (← readReg pma_regions)
+                     (Physaddr (zero_extend (m := 64) trimmed_exc_paddr)))) : Bool)
+              then (pure trimmed_exc_paddr)
+              else (pure inv_addr))))
+
+def default_access_info (access : (MemoryAccessType mem_payload)) : SailM AccessInfo := do
+  let eff_priv ← do (effectivePrivilege access (← readReg mstatus) (← readReg cur_privilege))
+  (pure { eff_privilege := eff_priv
+          pmlen := ← (do (get_pmlen access eff_priv))
+          as_guest := false })
+
+def transform_effective_address (vaddr : virtaddr) (access_info : AccessInfo) : SailM virtaddr := do
+  let eff_privilege := access_info.eff_privilege
+  let pmlen := access_info.pmlen
+  let mode ← do
+    if (((eff_privilege == VirtualSupervisor) || (eff_privilege == VirtualUser)) : Bool)
+    then (vsatp_mode ())
+    else (satp_mode eff_privilege)
+  if ((mode == Bare) : Bool)
+  then (pure (pm_transform_PA vaddr pmlen))
+  else (pure (pm_transform_VA vaddr pmlen))
+
+def access_is_gva (access_info : AccessInfo) : Bool :=
+  ((privLevel_is_virtual access_info.eff_privilege) || access_info.as_guest)
+
+def mem_exception_context (e : ExceptionType) (excinfo : (BitVec 64)) (access_info : AccessInfo) : ExceptionContext :=
+  (make_exception_context e excinfo (access_is_gva access_info) none)
+
+def with_excinst_offset (e : ExecutionResult) (vaddr : virtaddr) : ExecutionResult :=
+  match e with
+  | .Trap (priv, ctx, pc) =>
+    (Trap
+      (priv, { ctx with excinst_offset := 
+                          (Sail.BitVec.truncate (ctx.excinfo - (bits_of_virtaddr vaddr)) 5) }, pc))
+  | _ => e
+
+def memory_exception (e : ExceptionType) (excinfo : (BitVec 64)) (access_info : AccessInfo) : SailM ExecutionResult := do
+  (trap (mem_exception_context e excinfo access_info))
+
+/-- Type quantifiers: k_ex21382960_ : Bool, k_ex21382959_ : Bool, k_ex21382958_ : Bool, width : Nat, width
+  ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
+def translate_and_read_value (vaddr : virtaddr) (width : Nat) (access : (MemoryAccessType mem_payload)) (access_info : AccessInfo) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result (physaddr × (BitVec (8 * width))) ExecutionResult) := do
+  let eff_priv := access_info.eff_privilege
+  match (← (translateAddr vaddr access eff_priv)) with
+  | .Err (e, _) => (pure (Err (← (trap e))))
+  | .Ok (paddr, pbmt, _) =>
+    (do
+      match (← (mem_read access pbmt eff_priv paddr width aq rl res)) with
+      | .Err (exc_paddr, e) =>
+        (do
+          let exc_vaddr ← do (exception_vaddr access_info vaddr paddr exc_paddr)
+          (pure (Err (← (memory_exception e exc_vaddr access_info)))))
+      | .Ok v => (pure (Ok (paddr, v))))
+
+/-- Type quantifiers: k_ex21382966_ : Bool, k_ex21382965_ : Bool, k_ex21382964_ : Bool, width : Nat, width
+  ≥ 0, (is_mem_width width) -/
+def vmem_read_addr (vaddr : virtaddr) (width : Nat) (access : (MemoryAccessType mem_payload)) (access_info : AccessInfo) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result (BitVec (8 * width)) ExecutionResult) := SailME.run do
+  sail_assert (res == (is_load_reserved access)) "sys/vmem_utils.sail:188.40-188.41"
+  let _ ← (( do
+    match (← (match_memory_trigger_before (← readReg cur_privilege)
+        (TriggerAddress (TriggerAddress_Load, (bits_of_virtaddr vaddr), width))
+        (access_is_gva access_info))) with
+    | .some pti =>
+      SailME.throw ((Err (PendingTrigger pti)) : (Result (BitVec (8 * width)) ExecutionResult))
+    | none => (pure ()) ) : SailME (Result (BitVec (8 * width)) ExecutionResult) Unit )
+  let eff_priv := access_info.eff_privilege
+  let _ ← (( do
+    if ((not (is_aligned_vaddr vaddr width)) : Bool)
+    then
+      (do
+        match (plat_misaligned_exception access res) with
+        | .some .AccessFault =>
+          SailME.throw (← (do
+              (pure (Err
+                  (← (memory_exception (E_Load_Access_Fault ()) (bits_of_virtaddr vaddr)
+                      access_info))))))
+        | .some .AlignmentException =>
+          SailME.throw (← (do
+              (pure (Err
+                  (← (memory_exception (E_Load_Addr_Align ()) (bits_of_virtaddr vaddr) access_info))))))
+        | none => (pure ()))
+    else (pure ()) ) : SailME (Result (BitVec (8 * width)) ExecutionResult) Unit )
+  let vaddr_bits := (bits_of_virtaddr vaddr)
+  let (in_page_bytes, next_page_bytes) ← do (split_on_page_boundary vaddr_bits width)
+  let data := (zeros (n := (8 *i width)))
+  let do_split_access ← do
+    (pure ((← (is_vmem_active eff_priv)) && ((next_page_bytes >b 0) && (not res))))
+  let lo_bytes :=
+    if (do_split_access : Bool)
+    then in_page_bytes
+    else width
+  let hi_bytes := (width -i lo_bytes)
+  let data ← (( do
+    let loop_i_lower := 0
+    let loop_i_upper := 1
+    let mut loop_vars := data
+    for i in [loop_i_lower:loop_i_upper:1]i do
+      let data := loop_vars
+      loop_vars ← do
+        let next_page :=
+          if (sys_misaligned_order_decreasing : Bool)
+          then (i == 0)
+          else (i == 1)
+        let offset :=
+          if (next_page : Bool)
+          then lo_bytes
+          else 0
+        let access_width :=
+          if (next_page : Bool)
+          then hi_bytes
+          else lo_bytes
+        if ((access_width >b 0) : Bool)
+        then
+          (do
+            let addr ← do
+              (transform_effective_address (Virtaddr (BitVec.addInt vaddr_bits offset)) access_info)
+            match (← (translate_and_read_value addr access_width access access_info aq rl res)) with
+            | .Err e => SailME.throw ((Err e) : (Result (BitVec (8 * width)) ExecutionResult))
+            | .Ok (paddr, v) =>
+              (do
+                let _ ← (( do
                   if (res : Bool)
-                  then (load_reservation (bits_of_physaddr paddr) width)
-                  else (pure ())
-                  (pure (Sail.BitVec.updateSubrange data (((8 *i (offset +i 1)) *i bytes) -i 1)
-                      ((8 *i offset) *i bytes) v)))) ) : SailME
-          (Result (BitVec (8 * width)) ExecutionResult) (BitVec (8 * n * bytes)) )
-        let (finished, i) : (Bool × Nat) :=
-          if ((offset == last) : Bool)
-          then
-            (let finished : Bool := true
-            (finished, i))
-          else
-            (let i : Nat := (offset +i step)
-            (finished, i))
-        (pure (data, finished, i))
-    (pure loop_vars) ) : SailME (Result (BitVec (8 * width)) ExecutionResult)
-    ((BitVec (8 * n * bytes)) × Bool × Nat) )
+                  then
+                    (do
+                      sail_assert (access_width == width) "sys/vmem_utils.sail:243.40-243.41"
+                      (load_reservation (bits_of_physaddr paddr) width))
+                  else (pure ()) ) : SailME (Result (BitVec (8 * width)) ExecutionResult) Unit )
+                (pure (Sail.BitVec.updateSubrange data ((8 *i (offset +i access_width)) -i 1)
+                    (8 *i offset) v))))
+        else (pure data)
+    (pure loop_vars) ) : SailME (Result (BitVec (8 * width)) ExecutionResult) (BitVec (8 * width)) )
+  (match_memory_trigger_after (← readReg cur_privilege)
+    (TriggerLoadData ⟨_, ((bits_of_virtaddr vaddr), data, width)⟩) (access_is_gva access_info))
   (pure (Ok data))
 
-/-- Type quantifiers: k_ex841067_ : Bool, k_ex841066_ : Bool, k_ex841065_ : Bool, width : Nat, width
-  ≥ 0, is_mem_width(width) -/
-def vmem_write_addr (vaddr : virtaddr) (width : Nat) (data : (BitVec (8 * width))) (access : (MemoryAccessType mem_payload)) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result Bool ExecutionResult) := SailME.run do
-  if ((not (is_aligned_vaddr vaddr width)) : Bool)
-  then
+/-- Type quantifiers: k_ex21382971_ : Bool, k_ex21382970_ : Bool, k_ex21382969_ : Bool, width : Nat, width
+  ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
+def translate_and_write_value (vaddr : virtaddr) (width : Nat) (value : (BitVec (8 * width))) (access : (MemoryAccessType mem_payload)) (access_info : AccessInfo) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result Bool ExecutionResult) := do
+  let eff_priv := access_info.eff_privilege
+  match (← (translateAddr vaddr access eff_priv)) with
+  | .Err (e, _) => (pure (Err (← (trap e))))
+  | .Ok (paddr, pbmt, _) =>
     (do
-      match (← (plat_misaligned_exception access res)) with
-      | .some .AccessFault =>
-        SailME.throw (← do
-            (pure (Err (← (memory_exception vaddr (E_SAMO_Access_Fault ()))))))
-      | .some .AlignmentException =>
-        SailME.throw (← do
-            (pure (Err (← (memory_exception vaddr (E_SAMO_Addr_Align ()))))))
-      | none => (pure ()))
-  else (pure ())
-  let (n, bytes) ← do (split_misaligned vaddr width)
-  let (first, last, step) := (misaligned_order n)
-  let i : Nat := first
-  let finished : Bool := false
-  let write_success : Bool := true
-  let vaddr := (bits_of_virtaddr vaddr)
-  let (finished, i, write_success) ← (( do
-    let loop_vars ← untilFuelM (fuel :=n) (fun (finished, i, write_success) => (pure finished)) (finished, i, write_success)
-      fun (finished, i, write_success) => do
-        assert true "loop dummy assert"
-        let offset := i
-        let vaddr := (BitVec.addInt vaddr (offset *i bytes))
-        let write_success ← (( do
-          match (← (translateAddr (Virtaddr vaddr) access)) with
-          | .Err (e, _) =>
-            SailME.throw (← do
-                (pure (Err (← (memory_exception (Virtaddr vaddr) e)))))
-          | .Ok (paddr, pbmt, _) =>
+      if ((res && (not (match_reservation (bits_of_physaddr paddr)))) : Bool)
+      then
+        (do
+          match (← (phys_access_check access pbmt eff_priv paddr width true)) with
+          | .Err e =>
             (do
-              assert (res == (is_store_conditional access)) "sys/vmem_utils.sail:189.50-189.51"
-              if ((res && (not (match_reservation (bits_of_physaddr paddr)))) : Bool)
-              then
+              let exc_vaddr ← do (exception_vaddr access_info vaddr paddr paddr)
+              (pure (Err (← (memory_exception e exc_vaddr access_info)))))
+          | .Ok _ => (pure (Ok false)))
+      else
+        (do
+          match (← (mem_write_ea paddr width eff_priv access pbmt aq rl res)) with
+          | .Err (exc_paddr, e) =>
+            (do
+              let exc_vaddr ← do (exception_vaddr access_info vaddr paddr exc_paddr)
+              (pure (Err (← (memory_exception e exc_vaddr access_info)))))
+          | .Ok () =>
+            (do
+              match (← (mem_write_value paddr width value eff_priv access pbmt aq rl res)) with
+              | .Err (exc_paddr, e) =>
                 (do
-                  let effPriv ← do
-                    (effectivePrivilege access (← readReg mstatus) (← readReg cur_privilege))
-                  match (← (phys_access_check access pbmt effPriv paddr bytes true)) with
-                  | .some e =>
-                    SailME.throw (← do
-                        (pure (Err (← (memory_exception (Virtaddr vaddr) e)))))
-                  | none => (pure false))
-              else
-                (do
-                  match (← (mem_write_ea paddr bytes aq rl res)) with
-                  | .Err e =>
-                    SailME.throw (← do
-                        (pure (Err (← (memory_exception (Virtaddr vaddr) e)))))
-                  | .Ok () =>
-                    (do
-                      let write_value :=
-                        (Sail.BitVec.extractLsb data (((8 *i (offset +i 1)) *i bytes) -i 1)
-                          ((8 *i offset) *i bytes))
-                      match (← (mem_write_value paddr bytes write_value access pbmt aq rl res)) with
-                      | .Err e =>
-                        SailME.throw (← do
-                            (pure (Err (← (memory_exception (Virtaddr vaddr) e)))))
-                      | .Ok s => (pure (write_success && s))))) ) : SailME
-          (Result Bool ExecutionResult) Bool )
-        let (finished, i) : (Bool × Nat) :=
-          if ((offset == last) : Bool)
-          then
-            (let finished : Bool := true
-            (finished, i))
-          else
-            (let i : Nat := (offset +i step)
-            (finished, i))
-        (pure (finished, i, write_success))
-    (pure loop_vars) ) : SailME (Result Bool ExecutionResult) (Bool × Nat × Bool) )
+                  let exc_vaddr ← do (exception_vaddr access_info vaddr paddr exc_paddr)
+                  (pure (Err (← (memory_exception e exc_vaddr access_info)))))
+              | .Ok s => (pure (Ok s)))))
+
+/-- Type quantifiers: k_ex21382977_ : Bool, k_ex21382976_ : Bool, k_ex21382975_ : Bool, width : Nat, width
+  ≥ 0, (is_mem_width width) -/
+def vmem_write_addr (vaddr : virtaddr) (width : Nat) (data : (BitVec (8 * width))) (access : (MemoryAccessType mem_payload)) (access_info : AccessInfo) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result Bool ExecutionResult) := SailME.run do
+  sail_assert (res == (is_store_conditional access)) "sys/vmem_utils.sail:310.44-310.45"
+  let _ ← (( do
+    match (← (match_memory_trigger_before (← readReg cur_privilege)
+        (TriggerStore ⟨_, ((bits_of_virtaddr vaddr), data, width)⟩) (access_is_gva access_info))) with
+    | .some pti => SailME.throw ((Err (PendingTrigger pti)) : (Result Bool ExecutionResult))
+    | none => (pure ()) ) : SailME (Result Bool ExecutionResult) Unit )
+  let eff_priv := access_info.eff_privilege
+  let _ ← (( do
+    if ((not (is_aligned_vaddr vaddr width)) : Bool)
+    then
+      (do
+        match (plat_misaligned_exception access res) with
+        | .some .AccessFault =>
+          SailME.throw (← (do
+              (pure (Err
+                  (← (memory_exception (E_SAMO_Access_Fault ()) (bits_of_virtaddr vaddr)
+                      access_info))))))
+        | .some .AlignmentException =>
+          SailME.throw (← (do
+              (pure (Err
+                  (← (memory_exception (E_SAMO_Addr_Align ()) (bits_of_virtaddr vaddr) access_info))))))
+        | none => (pure ()))
+    else (pure ()) ) : SailME (Result Bool ExecutionResult) Unit )
+  let vaddr_bits := (bits_of_virtaddr vaddr)
+  let write_success : Bool := true
+  let (in_page_bytes, next_page_bytes) ← do (split_on_page_boundary vaddr_bits width)
+  let do_split_access ← do
+    (pure ((← (is_vmem_active eff_priv)) && ((next_page_bytes >b 0) && (not res))))
+  let lo_bytes :=
+    if (do_split_access : Bool)
+    then in_page_bytes
+    else width
+  let hi_bytes := (width -i lo_bytes)
+  let write_success ← (( do
+    let loop_i_lower := 0
+    let loop_i_upper := 1
+    let mut loop_vars := write_success
+    for i in [loop_i_lower:loop_i_upper:1]i do
+      let write_success := loop_vars
+      loop_vars ← do
+        let next_page :=
+          if (sys_misaligned_order_decreasing : Bool)
+          then (i == 0)
+          else (i == 1)
+        let offset :=
+          if (next_page : Bool)
+          then lo_bytes
+          else 0
+        let access_width :=
+          if (next_page : Bool)
+          then hi_bytes
+          else lo_bytes
+        if ((access_width >b 0) : Bool)
+        then
+          (do
+            let addr ← do
+              (transform_effective_address (Virtaddr (BitVec.addInt vaddr_bits offset)) access_info)
+            match (← (translate_and_write_value addr access_width
+                (Sail.BitVec.extractLsb data ((8 *i (offset +i access_width)) -i 1) (8 *i offset))
+                access access_info aq rl res)) with
+            | .Err e => SailME.throw ((Err e) : (Result Bool ExecutionResult))
+            | .Ok s => (pure (write_success && s)))
+        else (pure write_success)
+    (pure loop_vars) ) : SailME (Result Bool ExecutionResult) Bool )
   (pure (Ok write_success))
 
-/-- Type quantifiers: k_ex841118_ : Bool, k_ex841117_ : Bool, k_ex841116_ : Bool, width : Nat, width
-  ≥ 0, is_mem_width(width) -/
-def vmem_read (rs : regidx) (offset : (BitVec 64)) (width : Nat) (access : (MemoryAccessType mem_payload)) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result (BitVec (8 * width)) ExecutionResult) := SailME.run do
+/-- Type quantifiers: width : Nat, 1 ≤ width ∧ width ≤ 4096 -/
+def get_transformed_data_addr (base : regidx) (offset : (BitVec 64)) (access : (MemoryAccessType mem_payload)) (access_info : AccessInfo) (width : Nat) : SailM (Ext_DataAddr_Check Unit) := do
+  let eff_priv := access_info.eff_privilege
+  match (← (ext_data_get_addr base offset access width)) with
+  | .Ext_DataAddr_Error e => (pure (Ext_DataAddr_Error e))
+  | .Ext_DataAddr_OK vaddr =>
+    (do
+      let vaddr ← do (transform_effective_address vaddr access_info)
+      (pure (Ext_DataAddr_OK vaddr)))
+
+/-- Type quantifiers: k_ex21382986_ : Bool, k_ex21382985_ : Bool, k_ex21382984_ : Bool, width : Nat, width
+  ≥ 0, (is_mem_width width) -/
+def vmem_read_explicit (rs : regidx) (offset : (BitVec 64)) (width : Nat) (access : (MemoryAccessType mem_payload)) (access_info : AccessInfo) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result (BitVec (8 * width)) ExecutionResult) := SailME.run do
   let vaddr ← (( do
-    match (← (ext_data_get_addr rs offset access width)) with
+    match (← (get_transformed_data_addr rs offset access access_info width)) with
     | .Ext_DataAddr_OK vaddr => (pure vaddr)
     | .Ext_DataAddr_Error e =>
       SailME.throw ((Err (Ext_DataAddr_Check_Failure e)) : (Result (BitVec (8 * width)) ExecutionResult))
     ) : SailME (Result (BitVec (8 * width)) ExecutionResult) virtaddr )
-  (vmem_read_addr vaddr width access aq rl res)
+  match (← (vmem_read_addr vaddr width access access_info aq rl res)) with
+  | .Ok data => (pure (Ok data))
+  | .Err e => (pure (Err (with_excinst_offset e vaddr)))
 
-/-- Type quantifiers: k_ex841128_ : Bool, k_ex841127_ : Bool, k_ex841126_ : Bool, width : Nat, width
-  ≥ 0, is_mem_width(width) -/
-def vmem_write (rs_addr : regidx) (offset : (BitVec 64)) (width : Nat) (data : (BitVec (8 * width))) (access : (MemoryAccessType mem_payload)) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result Bool ExecutionResult) := SailME.run do
+/-- Type quantifiers: k_ex21382994_ : Bool, k_ex21382993_ : Bool, k_ex21382992_ : Bool, width : Nat, width
+  ≥ 0, (is_mem_width width) -/
+def vmem_read (rs : regidx) (offset : (BitVec 64)) (width : Nat) (access : (MemoryAccessType mem_payload)) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result (BitVec (8 * width)) ExecutionResult) := do
+  (vmem_read_explicit rs offset width access (← (default_access_info access)) aq rl res)
+
+/-- Type quantifiers: k_ex21383002_ : Bool, k_ex21383001_ : Bool, k_ex21383000_ : Bool, width : Nat, width
+  ≥ 0, (is_mem_width width) -/
+def vmem_write_explicit (rs_addr : regidx) (offset : (BitVec 64)) (width : Nat) (data : (BitVec (8 * width))) (access : (MemoryAccessType mem_payload)) (access_info : AccessInfo) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result Bool ExecutionResult) := SailME.run do
   let vaddr ← (( do
-    match (← (ext_data_get_addr rs_addr offset access width)) with
+    match (← (get_transformed_data_addr rs_addr offset access access_info width)) with
     | .Ext_DataAddr_OK vaddr => (pure vaddr)
     | .Ext_DataAddr_Error e =>
       SailME.throw ((Err (Ext_DataAddr_Check_Failure e)) : (Result Bool ExecutionResult)) ) : SailME
     (Result Bool ExecutionResult) virtaddr )
-  (vmem_write_addr vaddr width data access aq rl res)
+  match (← (vmem_write_addr vaddr width data access access_info aq rl res)) with
+  | .Ok s => (pure (Ok s))
+  | .Err e => (pure (Err (with_excinst_offset e vaddr)))
+
+/-- Type quantifiers: k_ex21383010_ : Bool, k_ex21383009_ : Bool, k_ex21383008_ : Bool, width : Nat, width
+  ≥ 0, (is_mem_width width) -/
+def vmem_write (rs_addr : regidx) (offset : (BitVec 64)) (width : Nat) (data : (BitVec (8 * width))) (access : (MemoryAccessType mem_payload)) (aq : Bool) (rl : Bool) (res : Bool) : SailM (Result Bool ExecutionResult) := do
+  (vmem_write_explicit rs_addr offset width data access (← (default_access_info access)) aq rl res)
 

@@ -1,4 +1,4 @@
-import LeanRV64D.Flow
+import LeanRV64D.LeanRV64D
 import LeanRV64D.Vector
 
 set_option maxHeartbeats 1_000_000_000
@@ -6,28 +6,28 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
+namespace LeanRV64D
 
-namespace LeanRV64D.Functions
+open ArchSem
 
-open zvk_vsm4r_funct6
-open zvk_vsha2_funct6
-open zvk_vaesem_funct6
-open zvk_vaesef_funct6
-open zvk_vaesdm_funct6
-open zvk_vaesdf_funct6
-open zvabd_vwabda_func6
-open zvabd_vabd_func6
-open zicondop
+namespace Functions
+
 open xRET_type
 open wxfunct6
 open wvxfunct6
 open wvvfunct6
 open wvfunct6
-open wrsop
 open write_kind
 open wmvxfunct6
 open wmvvfunct6
@@ -42,6 +42,7 @@ open vvmfunct6
 open vvmcfunct6
 open vvfunct6
 open vvcmpfunct6
+open vstart_class
 open vregno
 open vregidx
 open vmlsop
@@ -60,10 +61,12 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
-open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -83,7 +86,6 @@ open nxsfunct6
 open nxfunct6
 open nvsfunct6
 open nvfunct6
-open ntl_type
 open nisfunct6
 open nifunct6
 open mvxmafunct6
@@ -94,10 +96,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -140,9 +145,9 @@ open f_bin_op_x_S
 open f_bin_op_f_S
 open f_bin_f_op_H
 open f_bin_f_op_D
-open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -151,55 +156,75 @@ open cbop_zicbop
 open cbop_zicbom
 open cbie
 open cacheop
-open bropw_zbb
-open brop_zbs
-open brop_zbkb
-open brop_zbb
 open breakpoint_cause
 open bop
-open biop_zbs
-open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
+open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
 open Register
 open RV32ZdinxOddRegisterReservedBehavior
+open Privileged_ISA_Version
 open Privilege
+open PointerMaskingMode
 open PmpWriteOnlyReservedBehavior
 open PmpAddrMatchType
 open PTW_Error
 open PTE_Check
+open PM_Ext
+open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
+open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
+open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
 open FeatureEnabledResult
 open FcsrRmReservedBehavior
 open Ext_DataAddr_Check
 open ExtStatus
+open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 def fp_eflag_none : fp_exception_flags := 0b00000#5
 
@@ -229,29 +254,31 @@ def fp_rounding_default : fp_rounding_modes := fp_rounding_rne
 
 /-- Type quantifiers: atom_n : Int -/
 def undefined_float_bits (atom_n : Int) : SailM (float_bits atom_n) := do
-  (pure { sign := ← (undefined_bitvector 1)
-          exp := ← (undefined_bitvector
+  (pure { sign := ← (do (undefined_bitvector 1))
+          exp := ← (do 
+            (undefined_bitvector
               (if ((atom_n == 16) : Bool)
               then 5
               else
-                (if ((atom_n == 32) : Bool)
-                then 8
-                else
-                  (if ((atom_n == 64) : Bool)
-                  then 11
-                  else 15))))
-          mantissa := ← (undefined_bitvector
+              (if ((atom_n == 32) : Bool)
+              then 8
+              else
+              (if ((atom_n == 64) : Bool)
+              then 11
+              else 15)))))
+          mantissa := ← (do 
+            (undefined_bitvector
               (if ((atom_n == 16) : Bool)
               then 10
               else
-                (if ((atom_n == 32) : Bool)
-                then 23
-                else
-                  (if ((atom_n == 64) : Bool)
-                  then 52
-                  else 112)))) })
+              (if ((atom_n == 32) : Bool)
+              then 23
+              else
+              (if ((atom_n == 64) : Bool)
+              then 52
+              else 112))))) })
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, is_fp_bits(k_n) -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, (is_fp_bits k_n) -/
 def float_decompose (op : (BitVec k_n)) : (float_bits k_n) :=
   match (Sail.BitVec.length op) with
   | 16 =>
@@ -271,11 +298,11 @@ def float_decompose (op : (BitVec k_n)) : (float_bits k_n) :=
       exp := (Sail.BitVec.extractLsb op 126 112)
       mantissa := (Sail.BitVec.extractLsb op 111 0) }
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, is_fp_bits(k_n) -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, (is_fp_bits k_n) -/
 def float_compose (op : (float_bits k_n)) : (BitVec k_n) :=
   (op.sign +++ (op.exp +++ op.mantissa))
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, is_fp_bits(k_n) -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, (is_fp_bits k_n) -/
 def float_has_max_exp (op : (BitVec k_n)) : Bool :=
   let fp := (float_decompose op)
   let bitsize := (Sail.BitVec.length op)

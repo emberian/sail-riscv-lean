@@ -1,37 +1,37 @@
+import LeanRV64D.LeanRV64D
 import LeanRV64D.Flow
 import LeanRV64D.Prelude
 import LeanRV64D.Xlen
 import LeanRV64D.PlatformConfig
 import LeanRV64D.Extensions
-import LeanRV64D.Pma
 
 set_option maxHeartbeats 1_000_000_000
 set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
+namespace LeanRV64D
 
-namespace LeanRV64D.Functions
+open ArchSem
 
-open zvk_vsm4r_funct6
-open zvk_vsha2_funct6
-open zvk_vaesem_funct6
-open zvk_vaesef_funct6
-open zvk_vaesdm_funct6
-open zvk_vaesdf_funct6
-open zvabd_vwabda_func6
-open zvabd_vabd_func6
-open zicondop
+namespace Functions
+
 open xRET_type
 open wxfunct6
 open wvxfunct6
 open wvvfunct6
 open wvfunct6
-open wrsop
 open write_kind
 open wmvxfunct6
 open wmvvfunct6
@@ -46,6 +46,7 @@ open vvmfunct6
 open vvmcfunct6
 open vvfunct6
 open vvcmpfunct6
+open vstart_class
 open vregno
 open vregidx
 open vmlsop
@@ -64,10 +65,12 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
-open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -87,7 +90,6 @@ open nxsfunct6
 open nxfunct6
 open nvsfunct6
 open nvfunct6
-open ntl_type
 open nisfunct6
 open nifunct6
 open mvxmafunct6
@@ -98,10 +100,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -144,9 +149,9 @@ open f_bin_op_x_S
 open f_bin_op_f_S
 open f_bin_f_op_H
 open f_bin_f_op_D
-open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -155,67 +160,87 @@ open cbop_zicbop
 open cbop_zicbom
 open cbie
 open cacheop
-open bropw_zbb
-open brop_zbs
-open brop_zbkb
-open brop_zbb
 open breakpoint_cause
 open bop
-open biop_zbs
-open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
+open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
 open Register
 open RV32ZdinxOddRegisterReservedBehavior
+open Privileged_ISA_Version
 open Privilege
+open PointerMaskingMode
 open PmpWriteOnlyReservedBehavior
 open PmpAddrMatchType
 open PTW_Error
 open PTE_Check
+open PM_Ext
+open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
+open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
+open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
 open FeatureEnabledResult
 open FcsrRmReservedBehavior
 open Ext_DataAddr_Check
 open ExtStatus
+open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 def mmu_type (_ : Unit) : SailM String := do
-  assert (xlen == 64) "postlude/device_tree.sail:14.21-14.22"
+  sail_assert (xlen == 64) "postlude/device_tree.sail:14.21-14.22"
   if ((hartSupports Ext_Sv57) : Bool)
   then (pure "sv57")
   else
-    (if ((hartSupports Ext_Sv48) : Bool)
-    then (pure "sv48")
-    else
-      (if ((hartSupports Ext_Sv39) : Bool)
-      then (pure "sv39")
-      else (pure "none")))
+  (if ((hartSupports Ext_Sv48) : Bool)
+  then (pure "sv48")
+  else
+  (if ((hartSupports Ext_Sv39) : Bool)
+  then (pure "sv39")
+  else (pure "none")))
 
 def generate_isa_base (_ : Unit) : String :=
   (HAppend.hAppend "rv" (HAppend.hAppend (Int.repr xlen) "i"))
@@ -291,12 +316,78 @@ def generate_dts_memories (pmas : (List PMA_Region)) : String :=
 " (generate_dts_memories rest))))))))))))))))
     else (generate_dts_memories rest))
 
+def generate_cbo_block_size (prefix' : String) (ext : extension) : String :=
+  if ((hartSupports ext) : Bool)
+  then
+    (HAppend.hAppend "      riscv,"
+      (HAppend.hAppend prefix'
+        (HAppend.hAppend "-block-size = <"
+          (HAppend.hAppend (Int.repr (2 ^i plat_cache_block_size_exp)) ">;
+"))))
+  else ""
+
+def have_interrupt_controller (_ : Unit) : Bool :=
+  plat_have_clint
+
+def generate_soc_clint (_ : Unit) : SailM (Option String) := do
+  if (plat_have_clint : Bool)
+  then
+    (let clint_base_hi := (BitVec.toNatInt (plat_clint_base >>> 32))
+    let clint_base_lo := (BitVec.toNatInt (Sail.BitVec.extractLsb plat_clint_base 31 0))
+    let clint_size_hi := (BitVec.toNatInt (plat_clint_size >>> 32))
+    let clint_size_lo := (BitVec.toNatInt (Sail.BitVec.extractLsb plat_clint_size 31 0))
+    (pure (some
+        (HAppend.hAppend "    clint@"
+          (HAppend.hAppend (String.dropStr (Int.toHex (BitVec.toNatInt plat_clint_base)) 2)
+            (HAppend.hAppend " {
+"
+              (HAppend.hAppend "      compatible = \"riscv,clint0\";
+"
+                (HAppend.hAppend "      interrupts-extended = <&CPU0_intc 3 &CPU0_intc 7>;
+"
+                  (HAppend.hAppend "      reg = <"
+                    (HAppend.hAppend (Int.toHex clint_base_hi)
+                      (HAppend.hAppend " "
+                        (HAppend.hAppend (Int.toHex clint_base_lo)
+                          (HAppend.hAppend " "
+                            (HAppend.hAppend (Int.toHex clint_size_hi)
+                              (HAppend.hAppend " "
+                                (HAppend.hAppend (Int.toHex clint_size_lo)
+                                  (HAppend.hAppend ">;
+" "    };
+")))))))))))))))))
+  else (pure none)
+
+def get_initramfs_base (x_0 : Unit) : (BitVec 64) :=
+  (zeros (n := 64))
+
+def get_initramfs_size (x_0 : Unit) : (BitVec 64) :=
+  (zeros (n := 64))
+
+def have_initrd (_ : Unit) : Bool :=
+  ((get_initramfs_size ()) != (zeros (n := 64)))
+
+def generate_chosen_initrd (_ : Unit) : (Option (String × String)) :=
+  let size := (get_initramfs_size ())
+  if ((size == (zeros (n := 64))) : Bool)
+  then none
+  else
+    (let base := (get_initramfs_base ())
+    let end_ := (base + size)
+    let base_hi := (BitVec.toNatInt (base >>> 32))
+    let base_lo := (BitVec.toNatInt (Sail.BitVec.extractLsb base 31 0))
+    let end_hi := (BitVec.toNatInt (end_ >>> 32))
+    let end_lo := (BitVec.toNatInt (Sail.BitVec.extractLsb end_ 31 0))
+    (some
+      ((HAppend.hAppend "linux,initrd-start = <"
+        (HAppend.hAppend (Int.toHex base_hi)
+          (HAppend.hAppend " " (HAppend.hAppend (Int.toHex base_lo) ">")))), (HAppend.hAppend
+        "linux,initrd-end   = <"
+        (HAppend.hAppend (Int.toHex end_hi)
+          (HAppend.hAppend " " (HAppend.hAppend (Int.toHex end_lo) ">")))))))
+
 def generate_dts (_ : Unit) : SailM String := do
   let clock_freq : Nat := 1000000000
-  let clint_base_hi := (BitVec.toNatInt (plat_clint_base >>> 32))
-  let clint_base_lo := (BitVec.toNatInt (Sail.BitVec.extractLsb plat_clint_base 31 0))
-  let clint_size_hi := (BitVec.toNatInt (plat_clint_size >>> 32))
-  let clint_size_lo := (BitVec.toNatInt (Sail.BitVec.extractLsb plat_clint_size 31 0))
   (pure (HAppend.hAppend "/dts-v1/;
 "
       (HAppend.hAppend "
@@ -313,158 +404,155 @@ def generate_dts (_ : Unit) : SailM String := do
 "
                   (HAppend.hAppend "  chosen {
 "
-                    (HAppend.hAppend "    bootargs = \"console=hvc0 earlycon=sbi\";
+                    (HAppend.hAppend "    bootargs = \""
+                      (HAppend.hAppend
+                        (if ((have_initrd ()) : Bool)
+                        then "root=/dev/ram "
+                        else "")
+                        (HAppend.hAppend "console=hvc0 earlycon=sbi\";
 "
-                      (HAppend.hAppend "  };
+                          (HAppend.hAppend
+                            (match (generate_chosen_initrd ()) with
+                            | none => ""
+                            | .some (s, e) =>
+                              (HAppend.hAppend "    "
+                                (HAppend.hAppend s
+                                  (HAppend.hAppend ";
 "
-                        (HAppend.hAppend "  cpus {
+                                    (HAppend.hAppend "    " (HAppend.hAppend e ";
+"))))))
+                            (HAppend.hAppend "  };
 "
-                          (HAppend.hAppend "    #address-cells = <1>;
+                              (HAppend.hAppend "  cpus {
 "
-                            (HAppend.hAppend "    #size-cells = <0>;
+                                (HAppend.hAppend "    #address-cells = <1>;
 "
-                              (HAppend.hAppend "    timebase-frequency = <"
-                                (HAppend.hAppend
-                                  (Int.repr (Int.tdiv clock_freq plat_insns_per_tick))
-                                  (HAppend.hAppend ">;
+                                  (HAppend.hAppend "    #size-cells = <0>;
 "
-                                    (HAppend.hAppend "    CPU0: cpu@0 {
+                                    (HAppend.hAppend "    timebase-frequency = <"
+                                      (HAppend.hAppend
+                                        (Int.repr (Int.tdiv clock_freq plat_insns_per_tick))
+                                        (HAppend.hAppend ">;
 "
-                                      (HAppend.hAppend "      device_type = \"cpu\";
+                                          (HAppend.hAppend "    CPU0: cpu@0 {
 "
-                                        (HAppend.hAppend "      reg = <0>;
+                                            (HAppend.hAppend "      device_type = \"cpu\";
 "
-                                          (HAppend.hAppend "      status = \"okay\";
+                                              (HAppend.hAppend "      reg = <0>;
 "
-                                            (HAppend.hAppend "      compatible = \"riscv\";
+                                                (HAppend.hAppend "      status = \"okay\";
 "
-                                              (HAppend.hAppend "      riscv,isa-base = \""
-                                                (HAppend.hAppend (generate_isa_base ())
-                                                  (HAppend.hAppend "\";
+                                                  (HAppend.hAppend "      compatible = \"riscv\";
 "
-                                                    (HAppend.hAppend "      riscv,isa = \""
-                                                      (HAppend.hAppend
-                                                        (generate_isa_string Canonical_Lowercase)
+                                                    (HAppend.hAppend "      riscv,isa-base = \""
+                                                      (HAppend.hAppend (generate_isa_base ())
                                                         (HAppend.hAppend "\";
 "
-                                                          (HAppend.hAppend
-                                                            "      riscv,isa-extensions = "
+                                                          (HAppend.hAppend "      riscv,isa = \""
                                                             (HAppend.hAppend
                                                               (generate_isa_string
-                                                                DeviceTree_ISA_Extensions)
-                                                              (HAppend.hAppend ";
+                                                                Canonical_Lowercase)
+                                                              (HAppend.hAppend "\";
 "
                                                                 (HAppend.hAppend
-                                                                  "      mmu-type = \"riscv,"
+                                                                  "      riscv,isa-extensions = "
                                                                   (HAppend.hAppend
-                                                                    (← (mmu_type ()))
-                                                                    (HAppend.hAppend "\";
+                                                                    (generate_isa_string
+                                                                      DeviceTree_ISA_Extensions)
+                                                                    (HAppend.hAppend ";
 "
                                                                       (HAppend.hAppend
-                                                                        "      clock-frequency = <"
+                                                                        "      mmu-type = \"riscv,"
                                                                         (HAppend.hAppend
-                                                                          (Int.repr clock_freq)
-                                                                          (HAppend.hAppend ">;
+                                                                          (← (mmu_type ()))
+                                                                          (HAppend.hAppend "\";
 "
                                                                             (HAppend.hAppend
-                                                                              "      CPU0_intc: interrupt-controller {
-"
+                                                                              (generate_cbo_block_size
+                                                                                "cbom" Ext_Zicbom)
                                                                               (HAppend.hAppend
-                                                                                "        #address-cells = <2>;
-"
+                                                                                (generate_cbo_block_size
+                                                                                  "cboz" Ext_Zicboz)
                                                                                 (HAppend.hAppend
-                                                                                  "        #interrupt-cells = <1>;
-"
+                                                                                  (generate_cbo_block_size
+                                                                                    "cbop"
+                                                                                    Ext_Zicbop)
                                                                                   (HAppend.hAppend
-                                                                                    "        interrupt-controller;
-"
+                                                                                    "      clock-frequency = <"
                                                                                     (HAppend.hAppend
-                                                                                      "        compatible = \"riscv,cpu-intc\";
-"
+                                                                                      (Int.repr
+                                                                                        clock_freq)
                                                                                       (HAppend.hAppend
-                                                                                        "      };
+                                                                                        ">;
 "
                                                                                         (HAppend.hAppend
-                                                                                          "    };
-"
-                                                                                          (HAppend.hAppend
-                                                                                            "  };
-"
+                                                                                          (if ((have_interrupt_controller
+                                                                                               ()) : Bool)
+                                                                                          then
                                                                                             (HAppend.hAppend
-                                                                                              (generate_dts_memories
-                                                                                                (← readReg pma_regions))
+                                                                                              "      CPU0_intc: interrupt-controller {
+"
                                                                                               (HAppend.hAppend
-                                                                                                "  soc {
+                                                                                                "        #address-cells = <2>;
 "
                                                                                                 (HAppend.hAppend
-                                                                                                  "    #address-cells = <2>;
+                                                                                                  "        #interrupt-cells = <1>;
 "
                                                                                                   (HAppend.hAppend
-                                                                                                    "    #size-cells = <2>;
+                                                                                                    "        interrupt-controller;
 "
                                                                                                     (HAppend.hAppend
-                                                                                                      "    compatible = \"ucbbar,spike-bare-soc\", \"simple-bus\";
+                                                                                                      "        compatible = \"riscv,cpu-intc\";
+"
+                                                                                                      "      };
+")))))
+                                                                                          else "")
+                                                                                          (HAppend.hAppend
+                                                                                            "    };
+"
+                                                                                            (HAppend.hAppend
+                                                                                              "  };
+"
+                                                                                              (HAppend.hAppend
+                                                                                                (generate_dts_memories
+                                                                                                  (← readReg pma_regions))
+                                                                                                (HAppend.hAppend
+                                                                                                  "  soc {
+"
+                                                                                                  (HAppend.hAppend
+                                                                                                    "    #address-cells = <2>;
+"
+                                                                                                    (HAppend.hAppend
+                                                                                                      "    #size-cells = <2>;
 "
                                                                                                       (HAppend.hAppend
-                                                                                                        "    ranges;
+                                                                                                        "    compatible = \"ucbbar,spike-bare-soc\", \"simple-bus\";
 "
                                                                                                         (HAppend.hAppend
-                                                                                                          "    clint@"
+                                                                                                          "    ranges;
+"
                                                                                                           (HAppend.hAppend
-                                                                                                            (String.dropStr
-                                                                                                              (Int.toHex
-                                                                                                                (BitVec.toNatInt
-                                                                                                                  plat_clint_base))
-                                                                                                              2)
+                                                                                                            (← (do
+                                                                                                              match (← (generate_soc_clint
+                                                                                                                  ())) with
+                                                                                                              | .some s =>
+                                                                                                                (pure s)
+                                                                                                              | none =>
+                                                                                                                (pure "")))
                                                                                                             (HAppend.hAppend
-                                                                                                              " {
+                                                                                                              "  };
 "
                                                                                                               (HAppend.hAppend
-                                                                                                                "      compatible = \"riscv,clint0\";
+                                                                                                                "  htif {
 "
                                                                                                                 (HAppend.hAppend
-                                                                                                                  "      interrupts-extended = <&CPU0_intc 3 &CPU0_intc 7>;
+                                                                                                                  "    compatible = \"ucb,htif0\";
 "
                                                                                                                   (HAppend.hAppend
-                                                                                                                    "      reg = <"
-                                                                                                                    (HAppend.hAppend
-                                                                                                                      (Int.toHex
-                                                                                                                        clint_base_hi)
-                                                                                                                      (HAppend.hAppend
-                                                                                                                        " "
-                                                                                                                        (HAppend.hAppend
-                                                                                                                          (Int.toHex
-                                                                                                                            clint_base_lo)
-                                                                                                                          (HAppend.hAppend
-                                                                                                                            " "
-                                                                                                                            (HAppend.hAppend
-                                                                                                                              (Int.toHex
-                                                                                                                                clint_size_hi)
-                                                                                                                              (HAppend.hAppend
-                                                                                                                                " "
-                                                                                                                                (HAppend.hAppend
-                                                                                                                                  (Int.toHex
-                                                                                                                                    clint_size_lo)
-                                                                                                                                  (HAppend.hAppend
-                                                                                                                                    ">;
+                                                                                                                    "  };
 "
-                                                                                                                                    (HAppend.hAppend
-                                                                                                                                      "    };
-"
-                                                                                                                                      (HAppend.hAppend
-                                                                                                                                        "  };
-"
-                                                                                                                                        (HAppend.hAppend
-                                                                                                                                          "  htif {
-"
-                                                                                                                                          (HAppend.hAppend
-                                                                                                                                            "    compatible = \"ucb,htif0\";
-"
-                                                                                                                                            (HAppend.hAppend
-                                                                                                                                              "  };
-"
-                                                                                                                                              "};
-"))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                                                                                                                    "};
+")))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 def generate_canonical_isa_string (_ : Unit) : String :=
   (generate_isa_string Canonical_Lowercase)

@@ -1,8 +1,11 @@
+import LeanRV64D.LeanRV64D
 import LeanRV64D.Flow
+import LeanRV64D.Arith
 import LeanRV64D.Prelude
 import LeanRV64D.PlatformConfig
 import LeanRV64D.MemTypeUtils
 import LeanRV64D.Callbacks
+import LeanRV64D.SysRegs
 import LeanRV64D.InterruptRegs
 
 set_option maxHeartbeats 1_000_000_000
@@ -10,28 +13,28 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
+namespace LeanRV64D
 
-namespace LeanRV64D.Functions
+open ArchSem
 
-open zvk_vsm4r_funct6
-open zvk_vsha2_funct6
-open zvk_vaesem_funct6
-open zvk_vaesef_funct6
-open zvk_vaesdm_funct6
-open zvk_vaesdf_funct6
-open zvabd_vwabda_func6
-open zvabd_vabd_func6
-open zicondop
+namespace Functions
+
 open xRET_type
 open wxfunct6
 open wvxfunct6
 open wvvfunct6
 open wvfunct6
-open wrsop
 open write_kind
 open wmvxfunct6
 open wmvvfunct6
@@ -46,6 +49,7 @@ open vvmfunct6
 open vvmcfunct6
 open vvfunct6
 open vvcmpfunct6
+open vstart_class
 open vregno
 open vregidx
 open vmlsop
@@ -64,10 +68,12 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
-open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -87,7 +93,6 @@ open nxsfunct6
 open nxfunct6
 open nvsfunct6
 open nvfunct6
-open ntl_type
 open nisfunct6
 open nifunct6
 open mvxmafunct6
@@ -98,10 +103,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -144,9 +152,9 @@ open f_bin_op_x_S
 open f_bin_op_f_S
 open f_bin_f_op_H
 open f_bin_f_op_D
-open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -155,113 +163,163 @@ open cbop_zicbop
 open cbop_zicbom
 open cbie
 open cacheop
-open bropw_zbb
-open brop_zbs
-open brop_zbkb
-open brop_zbb
 open breakpoint_cause
 open bop
-open biop_zbs
-open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
+open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
 open Register
 open RV32ZdinxOddRegisterReservedBehavior
+open Privileged_ISA_Version
 open Privilege
+open PointerMaskingMode
 open PmpWriteOnlyReservedBehavior
 open PmpAddrMatchType
 open PTW_Error
 open PTE_Check
+open PM_Ext
+open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
+open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
+open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
 open FeatureEnabledResult
 open FcsrRmReservedBehavior
 open Ext_DataAddr_Check
 open ExtStatus
+open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 def SIG_VERSION_OFFSET := 0
 
 def SIG_PLATFORM_OFFSET := 4
 
-/-- Type quantifiers: width : Nat, width ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
-def sig_load (access : (MemoryAccessType mem_payload)) (app_1 : physaddr) (width : Nat) : SailM (Result (BitVec (8 * width)) ExceptionType) := do
-  let .Physaddr paddr := app_1
-  let VERSION := 0x00010000#32
-  if (((width != 4) || ((Sail.BitVec.extractLsb paddr 1 0) != (zeros (n := ((1 -i 0) +i 1))))) : Bool)
-  then (pure (Err (← (accessFaultFromAccessType access))))
-  else
-    (do
-      if ((paddr == (BitVec.addInt plat_sig_base SIG_VERSION_OFFSET)) : Bool)
-      then (pure (Ok VERSION))
-      else
-        (do
-          if ((paddr == (BitVec.addInt plat_sig_base SIG_PLATFORM_OFFSET)) : Bool)
-          then (pure (Ok (zeros (n := (8 *i width)))))
-          else (pure (Err (← (accessFaultFromAccessType access))))))
+def SIG_GUEST_OFFSET := 8
 
 /-- Type quantifiers: width : Nat, width ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
-def sig_store (app_0 : physaddr) (width : Nat) (data : (BitVec (8 * width))) : SailM (Result Bool ExceptionType) := do
-  let .Physaddr paddr := app_0
+def sig_load (access : (MemoryAccessType mem_payload)) (addr : physaddr) (width : Nat) : SailM (Result (BitVec (8 * width)) (physaddr × ExceptionType)) := do
+  let .Physaddr paddr := addr
+  let VERSION := 0x00010001#32
   if (((width != 4) || ((Sail.BitVec.extractLsb paddr 1 0) != (zeros (n := ((1 -i 0) +i 1))))) : Bool)
-  then (pure (Err (E_SAMO_Access_Fault ())))
+  then (pure (Err (addr, (← (accessFaultFromAccessType access)))))
   else
+  (do
+  if ((paddr == (BitVec.addInt plat_sig_base SIG_VERSION_OFFSET)) : Bool)
+  then (pure (Ok VERSION))
+  else
+  (do
+  if ((paddr == (BitVec.addInt plat_sig_base SIG_PLATFORM_OFFSET)) : Bool)
+  then (pure (Ok (zeros (n := (8 *i width)))))
+  else
+  (do
+  if ((←((pure (paddr == (BitVec.addInt plat_sig_base SIG_GUEST_OFFSET))) <&&> (do
+       (currentlyEnabled Ext_H)))) : Bool)
+  then (pure (Ok (zeros (n := (8 *i width)))))
+  else (pure (Err (addr, (← (accessFaultFromAccessType access))))))))
+
+/-- Type quantifiers: width : Nat, width ≥ 0, 0 < width ∧ width ≤ max_mem_access -/
+def sig_store (addr : physaddr) (width : Nat) (data : (BitVec (8 * width))) : SailM (Result Bool (physaddr × ExceptionType)) := SailME.run do
+  let .Physaddr paddr := addr
+  if (((width != 4) || ((Sail.BitVec.extractLsb paddr 1 0) != (zeros (n := ((1 -i 0) +i 1))))) : Bool)
+  then (pure (Err (addr, (E_SAMO_Access_Fault ()))))
+  else
+  (do
+  if ((paddr == (BitVec.addInt plat_sig_base SIG_VERSION_OFFSET)) : Bool)
+  then (pure (Ok true))
+  else
+  (do
+  if ((paddr == (BitVec.addInt plat_sig_base SIG_PLATFORM_OFFSET)) : Bool)
+  then
     (do
-      if ((paddr == (BitVec.addInt plat_sig_base SIG_VERSION_OFFSET)) : Bool)
-      then (pure (Ok true))
+      let value := (BitVec.access data 31)
+      let data := (Mk_Minterrupts (zero_extend (m := 64) data))
+      if (((Sail.BitVec.extractLsb
+             (_update_Minterrupts_SSI
+               (_update_Minterrupts_MSI
+                 (_update_Minterrupts_SEI (_update_Minterrupts_MEI data 0#1) 0#1) 0#1) 0#1) 30 0) != (zeros
+             (n := ((30 -i 0) +i 1)))) : Bool)
+      then (pure (Err (addr, (E_SAMO_Access_Fault ()))))
       else
         (do
-          if ((paddr == (BitVec.addInt plat_sig_base SIG_PLATFORM_OFFSET)) : Bool)
-          then
-            (do
-              let value := (BitVec.access data 31)
-              let data := (Mk_Minterrupts (zero_extend (m := 64) data))
-              if (((Sail.BitVec.extractLsb
-                     (_update_Minterrupts_SSI
-                       (_update_Minterrupts_MSI
-                         (_update_Minterrupts_SEI (_update_Minterrupts_MEI data 0#1) 0#1) 0#1) 0#1)
-                     30 0) != (zeros (n := ((30 -i 0) +i 1)))) : Bool)
-              then (pure (Err (E_SAMO_Access_Fault ())))
-              else
-                (do
-                  if (((_get_Minterrupts_MEI data) == 1#1) : Bool)
-                  then writeReg sig_meip value
-                  else (pure ())
-                  if (((_get_Minterrupts_SEI data) == 1#1) : Bool)
-                  then writeReg sig_seip value
-                  else (pure ())
-                  if (((_get_Minterrupts_MSI data) == 1#1) : Bool)
-                  then writeReg mip (Sail.BitVec.updateSubrange (← readReg mip) 3 3 value)
-                  else (pure ())
-                  if ((((_get_Minterrupts_SSI data) == 1#1) && (← (currentlyEnabled Ext_S))) : Bool)
-                  then writeReg mip (Sail.BitVec.updateSubrange (← readReg mip) 1 1 value)
-                  else (pure ())
-                  (csr_name_write_callback "mip" (← (read_mip IncludePlatformInterrupts)))
-                  (pure (Ok true))))
-          else (pure (Err (E_SAMO_Access_Fault ())))))
+          let _ ← (( do
+            if (((_get_Minterrupts_MEI data) == 1#1) : Bool)
+            then writeReg sig_meip value
+            else (pure ()) ) : SailME (Result Bool (physaddr × ExceptionType)) Unit )
+          let _ ← (( do
+            if (((_get_Minterrupts_SEI data) == 1#1) : Bool)
+            then writeReg sig_seip value
+            else (pure ()) ) : SailME (Result Bool (physaddr × ExceptionType)) Unit )
+          let _ ← (( do
+            if (((_get_Minterrupts_MSI data) == 1#1) : Bool)
+            then writeReg sig_msip value
+            else (pure ()) ) : SailME (Result Bool (physaddr × ExceptionType)) Unit )
+          let _ ← (( do
+            if (((_get_Minterrupts_SSI data) == 1#1) : Bool)
+            then writeReg sig_ssip value
+            else (pure ()) ) : SailME (Result Bool (physaddr × ExceptionType)) Unit )
+          (pure (csr_write_callback (← (csr_name_map_backwards "mip"))
+              (← (read_mip IncludePlatformInterrupts))))
+          (pure (Ok true))))
+  else
+  (do
+  if ((←((pure (paddr == (BitVec.addInt plat_sig_base SIG_GUEST_OFFSET))) <&&> (do
+       (currentlyEnabled Ext_H)))) : Bool)
+  then
+    (do
+      let value := (BitVec.access data 31)
+      let guest := (BitVec.toNatInt (Sail.BitVec.extractLsb data 5 0))
+      if (((Sail.BitVec.extractLsb data 30 6) != (zeros (n := ((30 -i 6) +i 1)))) : Bool)
+      then (pure (Err (addr, (E_SAMO_Access_Fault ()))))
+      else
+        (do
+          SailME.throw ((Err (addr, (E_SAMO_Access_Fault ()))) : (Result Bool (physaddr × ExceptionType)))
+          writeReg sig_hgeip (BitVec.update (← readReg sig_hgeip) guest value)
+          (pure (csr_write_callback (← (csr_name_map_backwards "hgeip")) (← (read_hgeip ()))))
+          (pure (csr_write_callback (← (csr_name_map_backwards "mip"))
+              (← (read_mip IncludePlatformInterrupts))))
+          (pure (Ok true))))
+  else (pure (Err (addr, (E_SAMO_Access_Fault ())))))))
 

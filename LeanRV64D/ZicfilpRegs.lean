@@ -1,3 +1,4 @@
+import LeanRV64D.Arith
 import LeanRV64D.Prelude
 import LeanRV64D.Errors
 import LeanRV64D.PlatformConfig
@@ -8,28 +9,28 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
+namespace LeanRV64D
 
-namespace LeanRV64D.Functions
+open ArchSem
 
-open zvk_vsm4r_funct6
-open zvk_vsha2_funct6
-open zvk_vaesem_funct6
-open zvk_vaesef_funct6
-open zvk_vaesdm_funct6
-open zvk_vaesdf_funct6
-open zvabd_vwabda_func6
-open zvabd_vabd_func6
-open zicondop
+namespace Functions
+
 open xRET_type
 open wxfunct6
 open wvxfunct6
 open wvvfunct6
 open wvfunct6
-open wrsop
 open write_kind
 open wmvxfunct6
 open wmvvfunct6
@@ -44,6 +45,7 @@ open vvmfunct6
 open vvmcfunct6
 open vvfunct6
 open vvcmpfunct6
+open vstart_class
 open vregno
 open vregidx
 open vmlsop
@@ -62,10 +64,12 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
-open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -85,7 +89,6 @@ open nxsfunct6
 open nxfunct6
 open nvsfunct6
 open nvfunct6
-open ntl_type
 open nisfunct6
 open nifunct6
 open mvxmafunct6
@@ -96,10 +99,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -142,9 +148,9 @@ open f_bin_op_x_S
 open f_bin_op_f_S
 open f_bin_f_op_H
 open f_bin_f_op_D
-open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -153,55 +159,75 @@ open cbop_zicbop
 open cbop_zicbom
 open cbie
 open cacheop
-open bropw_zbb
-open brop_zbs
-open brop_zbkb
-open brop_zbb
 open breakpoint_cause
 open bop
-open biop_zbs
-open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
+open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
 open Register
 open RV32ZdinxOddRegisterReservedBehavior
+open Privileged_ISA_Version
 open Privilege
+open PointerMaskingMode
 open PmpWriteOnlyReservedBehavior
 open PmpAddrMatchType
 open PTW_Error
 open PTE_Check
+open PM_Ext
+open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
+open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
+open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
 open FeatureEnabledResult
 open FcsrRmReservedBehavior
 open Ext_DataAddr_Check
 open ExtStatus
+open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 def undefined_landing_pad_expectation (_ : Unit) : SailM landing_pad_expectation := do
   (internal_pick [NO_LP_EXPECTED, LP_EXPECTED])
@@ -218,7 +244,7 @@ def num_of_landing_pad_expectation (arg_ : landing_pad_expectation) : Int :=
   | .LP_EXPECTED => 1
 
 def landing_pad_bits_forwards (arg_ : (BitVec 1)) : landing_pad_expectation :=
-  match arg_ with
+  match (arg_ : BitVec 1) with
   | 0 => NO_LP_EXPECTED
   | _ => LP_EXPECTED
 
@@ -228,7 +254,7 @@ def landing_pad_bits_backwards (arg_ : landing_pad_expectation) : (BitVec 1) :=
   | .LP_EXPECTED => 1#1
 
 def landing_pad_bits_forwards_matches (arg_ : (BitVec 1)) : Bool :=
-  match arg_ with
+  match (arg_ : BitVec 1) with
   | 0 => true
   | 1 => true
   | _ => false
@@ -256,19 +282,21 @@ def reset_elp (_ : Unit) : SailM Unit := do
   writeReg elp (landing_pad_bits_backwards NO_LP_EXPECTED)
 
 def zicfilp_preserve_elp_on_trap (x : Privilege) : SailM Unit := do
-  match x with
-  | .Machine =>
-    writeReg mstatus (Sail.BitVec.updateSubrange (← readReg mstatus) 41 41 (← readReg elp))
-  | .Supervisor =>
-    writeReg mstatus (Sail.BitVec.updateSubrange (← readReg mstatus) 23 23 (← readReg elp))
-  | .User => (internal_error "extensions/cfi/zicfilp_regs.sail" 75 "Invalid privilege level")
-  | .VirtualSupervisor =>
-    (internal_error "extensions/cfi/zicfilp_regs.sail" 76 "Hypervisor extension not supported")
-  | .VirtualUser =>
-    (internal_error "extensions/cfi/zicfilp_regs.sail" 77 "Hypervisor extension not supported")
+  let _ ← (( do
+    match x with
+    | .Machine =>
+      writeReg mstatus (Sail.BitVec.updateSubrange (← readReg mstatus) 41 41 (← readReg elp))
+    | .Supervisor =>
+      writeReg mstatus (Sail.BitVec.updateSubrange (← readReg mstatus) 23 23 (← readReg elp))
+    | .VirtualSupervisor =>
+      writeReg vsstatus (Sail.BitVec.updateSubrange (← readReg vsstatus) 23 23 (← readReg elp))
+    | .User => (internal_error "extensions/cfi/zicfilp_regs.sail" 76 "Invalid privilege level")
+    | .VirtualUser =>
+      (internal_error "extensions/cfi/zicfilp_regs.sail" 77 "Invalid privilege level") ) : SailM
+    Unit )
   (reset_elp ())
 
-def zicfilp_restore_elp_on_xret (xret : xRET_type) (y : Privilege) : SailM Unit := do
+def zicfilp_restore_elp_on_xret (xret : xRET_type) (x : Privilege) (y : Privilege) : SailM Unit := do
   let pelp ← (( do
     match xret with
     | .mRET =>
@@ -279,12 +307,21 @@ def zicfilp_restore_elp_on_xret (xret : xRET_type) (y : Privilege) : SailM Unit 
         (pure pelp))
     | .sRET =>
       (do
-        let pelp ← do (pure (_get_Mstatus_SPELP (← readReg mstatus)))
-        writeReg mstatus (Sail.BitVec.updateSubrange (← readReg mstatus) 23 23
-          (landing_pad_bits_backwards NO_LP_EXPECTED))
-        (pure pelp)) ) : SailM (BitVec 1) )
-  writeReg elp (← do
+        if ((privLevel_is_virtual x) : Bool)
+        then
+          (do
+            let pelp ← do (pure (_get_Mstatus_SPELP (← readReg vsstatus)))
+            writeReg vsstatus (Sail.BitVec.updateSubrange (← readReg vsstatus) 23 23
+              (landing_pad_bits_backwards NO_LP_EXPECTED))
+            (pure pelp))
+        else
+          (do
+            let pelp ← do (pure (_get_Mstatus_SPELP (← readReg mstatus)))
+            writeReg mstatus (Sail.BitVec.updateSubrange (← readReg mstatus) 23 23
+              (landing_pad_bits_backwards NO_LP_EXPECTED))
+            (pure pelp))) ) : SailM (BitVec 1) )
+  writeReg elp (← (do
     if ((← (get_xLPE y)) : Bool)
     then (pure pelp)
-    else (pure (landing_pad_bits_backwards NO_LP_EXPECTED)))
+    else (pure (landing_pad_bits_backwards NO_LP_EXPECTED))))
 

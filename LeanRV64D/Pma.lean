@@ -1,37 +1,42 @@
+import LeanRV64D.Option
 import LeanRV64D.Flow
+import LeanRV64D.Arith
 import LeanRV64D.Prelude
 import LeanRV64D.Errors
+import LeanRV64D.Xlen
 import LeanRV64D.MemAddrtype
 import LeanRV64D.RangeUtil
 import LeanRV64D.VmemTypes
+import LeanRV64D.MemUtils
+import LeanRV64D.SplitAccessUtils
 
 set_option maxHeartbeats 1_000_000_000
 set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
+namespace LeanRV64D
 
-namespace LeanRV64D.Functions
+open ArchSem
 
-open zvk_vsm4r_funct6
-open zvk_vsha2_funct6
-open zvk_vaesem_funct6
-open zvk_vaesef_funct6
-open zvk_vaesdm_funct6
-open zvk_vaesdf_funct6
-open zvabd_vwabda_func6
-open zvabd_vabd_func6
-open zicondop
+namespace Functions
+
 open xRET_type
 open wxfunct6
 open wvxfunct6
 open wvvfunct6
 open wvfunct6
-open wrsop
 open write_kind
 open wmvxfunct6
 open wmvvfunct6
@@ -46,6 +51,7 @@ open vvmfunct6
 open vvmcfunct6
 open vvfunct6
 open vvcmpfunct6
+open vstart_class
 open vregno
 open vregidx
 open vmlsop
@@ -64,10 +70,12 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
-open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -87,7 +95,6 @@ open nxsfunct6
 open nxfunct6
 open nvsfunct6
 open nvfunct6
-open ntl_type
 open nisfunct6
 open nifunct6
 open mvxmafunct6
@@ -98,10 +105,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -144,9 +154,9 @@ open f_bin_op_x_S
 open f_bin_op_f_S
 open f_bin_f_op_H
 open f_bin_f_op_D
-open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -155,55 +165,75 @@ open cbop_zicbop
 open cbop_zicbom
 open cbie
 open cacheop
-open bropw_zbb
-open brop_zbs
-open brop_zbkb
-open brop_zbb
 open breakpoint_cause
 open bop
-open biop_zbs
-open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
+open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
 open Register
 open RV32ZdinxOddRegisterReservedBehavior
+open Privileged_ISA_Version
 open Privilege
+open PointerMaskingMode
 open PmpWriteOnlyReservedBehavior
 open PmpAddrMatchType
 open PTW_Error
 open PTE_Check
+open PM_Ext
+open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
+open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
+open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
 open FeatureEnabledResult
 open FcsrRmReservedBehavior
 open Ext_DataAddr_Check
 open ExtStatus
+open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 def undefined_AtomicSupport (_ : Unit) : SailM AtomicSupport := do
   (internal_pick [AMONone, AMOSwap, AMOLogical, AMOArithmetic, AMOCASW, AMOCASD, AMOCASQ])
@@ -305,37 +335,144 @@ def memory_region_type_str_backwards_matches (arg_ : String) : Bool :=
   | "IO memory" => true
   | _ => false
 
+def svpbmt_nc_overrides : (Option SvpbmtOverrides) := none
+
+def svpbmt_io_overrides : (Option SvpbmtOverrides) := none
+
+def svpbmt_override (pma : PMA) (overrides : (Option SvpbmtOverrides)) : PMA :=
+  match overrides with
+  | none => pma
+  | .some o =>
+    { pma with coherent := o.coherent,
+               executable := o.executable,
+               readable := o.readable,
+               writable := o.writable,
+               misaligned_exceptions := o.misaligned_exceptions,
+               atomic_support := o.atomic_support,
+               reservability := o.reservability,
+               supports_cbo_zero := o.supports_cbo_zero,
+               supports_pte_read := o.supports_pte_read,
+               supports_pte_write := o.supports_pte_write,
+               misaligned_atomicity_granule_size_exp := o.misaligned_atomicity_granule_size_exp,
+               vector_misaligned_atomicity_granule_size_exp := 
+                 o.vector_misaligned_atomicity_granule_size_exp }
+
 def override_PMA (pma : PMA) (pbmt : page_based_mem_type) : PMA :=
   match pbmt with
   | .PBMT_PMA => pma
   | .PBMT_NC =>
-    { pma with mem_type := MainMemory, cacheable := false, read_idempotent := true, write_idempotent := true }
+    { (svpbmt_override pma svpbmt_nc_overrides) with mem_type := MainMemory,
+                                                     cacheable := false,
+                                                     read_idempotent := true,
+                                                     write_idempotent := true }
   | .PBMT_IO =>
-    { pma with mem_type := IOMemory, cacheable := false, read_idempotent := false, write_idempotent := false }
+    { (svpbmt_override pma svpbmt_io_overrides) with mem_type := IOMemory,
+                                                     cacheable := false,
+                                                     read_idempotent := false,
+                                                     write_idempotent := false }
 
 def pma_misaligned_exception (pma : PMA) (access : (MemoryAccessType mem_payload)) : SailM (Option misaligned_exception) := do
   let exceptions := pma.misaligned_exceptions
   match access with
   | .Load .Data => (pure exceptions.load_store)
-  | .Load .PageTableEntry => (pure exceptions.load_store)
-  | .Load .ShadowStack => (pure exceptions.load_store)
+  | .LoadExecute .Data => (pure exceptions.load_store)
   | .Store .Data => (pure exceptions.load_store)
-  | .Store .PageTableEntry => (pure exceptions.load_store)
-  | .Store .ShadowStack => (pure exceptions.load_store)
   | .Load .Vector => (pure exceptions.vector)
   | .Store .Vector => (pure exceptions.vector)
-  | .Atomic (_, _, _) => (pure (some exceptions.amo))
+  | .Atomic _ => (pure (some exceptions.amo))
+  | .LoadReserved (_, _, .Data) => (pure (some exceptions.lrsc))
+  | .StoreConditional (_, _, .Data) => (pure (some exceptions.lrsc))
   | .InstructionFetch () =>
-    (internal_error "sys/pma.sail" 153 "PMA: Invalid misaligned instruction fetch.")
-  | .LoadReserved p =>
-    (internal_error "sys/pma.sail" 154
+    (internal_error "sys/pma.sail" 206 "PMA: Invalid misaligned instruction fetch.")
+  | .Load .PageTableEntry =>
+    (internal_error "sys/pma.sail" 207 "PMA: Invalid misaligned load of page-table entry.")
+  | .Store .PageTableEntry =>
+    (internal_error "sys/pma.sail" 208 "PMA: Invalid misaligned store of page-table entry.")
+  | .LoadReserved (_, _, p) =>
+    (internal_error "sys/pma.sail" 209
       (HAppend.hAppend "PMA: Invalid misaligned load-reserved ("
         (HAppend.hAppend (mem_payload_name_forwards p) ").")))
-  | .StoreConditional p =>
-    (internal_error "sys/pma.sail" 155
+  | .StoreConditional (_, _, p) =>
+    (internal_error "sys/pma.sail" 210
       (HAppend.hAppend "PMA: Invalid misaligned store-conditional ("
         (HAppend.hAppend (mem_payload_name_forwards p) ").")))
-  | .CacheAccess _ => (internal_error "sys/pma.sail" 156 "PMA: Invalid misaligned cache-access.")
+  | .Load .ShadowStack =>
+    (internal_error "sys/pma.sail" 211 "PMA: Invalid misaligned shadow-stack load.")
+  | .Store .ShadowStack =>
+    (internal_error "sys/pma.sail" 212 "PMA: Invalid misaligned shadow-stack store.")
+  | .CacheAccess _ => (internal_error "sys/pma.sail" 213 "PMA: Invalid misaligned cache-access.")
+  | .LoadExecute p =>
+    (internal_error "sys/pma.sail" 214
+      (HAppend.hAppend "PMA: Invalid misaligned load-execute ("
+        (HAppend.hAppend (mem_payload_name_forwards p) ").")))
+
+/-- Type quantifiers: width : Nat, 0 ≤ width -/
+def is_mag_applicable_access (access : (MemoryAccessType mem_payload)) (width : Nat) : SailM Bool := do
+  match access with
+  | .Load .Data => (pure (width ≤b xlen_bytes))
+  | .Store .Data => (pure (width ≤b xlen_bytes))
+  | .LoadExecute .Data => (pure (width ≤b xlen_bytes))
+  | .Load .Vector => (pure true)
+  | .Store .Vector => (pure true)
+  | .Load .PageTableEntry => (pure false)
+  | .Store .PageTableEntry => (pure false)
+  | .Load .ShadowStack => (pure false)
+  | .Store .ShadowStack => (pure false)
+  | .Atomic (_, _, _, .Data, .Data) => (pure true)
+  | .Atomic (_, _, _, .ShadowStack, .ShadowStack) => (pure false)
+  | .InstructionFetch () => (pure false)
+  | .LoadReserved (_, _, .Data) => (pure false)
+  | .StoreConditional (_, _, .Data) => (pure false)
+  | .CacheAccess _ => (pure false)
+  | .Atomic (_, _, _, rp, wp) =>
+    (internal_error "sys/pma.sail" 247
+      (HAppend.hAppend "Invalid payloads ("
+        (HAppend.hAppend (mem_payload_name_forwards rp)
+          (HAppend.hAppend ", " (HAppend.hAppend (mem_payload_name_forwards wp) ") for Atomic.")))))
+  | .LoadReserved (_, _, p) =>
+    (internal_error "sys/pma.sail" 248
+      (HAppend.hAppend "Invalid payload ("
+        (HAppend.hAppend (mem_payload_name_forwards p) ") for LoadReserved.")))
+  | .StoreConditional (_, _, p) =>
+    (internal_error "sys/pma.sail" 249
+      (HAppend.hAppend "Invalid payload ("
+        (HAppend.hAppend (mem_payload_name_forwards p) ") for StoreConditional.")))
+  | .LoadExecute p =>
+    (internal_error "sys/pma.sail" 250
+      (HAppend.hAppend "Invalid payload ("
+        (HAppend.hAppend (mem_payload_name_forwards p) ") for LoadExecute.")))
+
+/-- Type quantifiers: k_ex21382784_ : Bool -/
+def mag_of_pma (pma : PMA) (is_vector : Bool) : (Option Nat) :=
+  let mag :=
+    if (is_vector : Bool)
+    then pma.vector_misaligned_atomicity_granule_size_exp
+    else pma.misaligned_atomicity_granule_size_exp
+  if ((mag == 0) : Bool)
+  then none
+  else (some mag)
+
+/-- Type quantifiers: k_ex21382785_ : Bool, width : Nat, 0 < width ∧ width ≤ max_mem_access -/
+def within_pma_mag (pma : PMA) (typ_1 : physaddr) (width : Nat) (is_vector : Bool) : Bool :=
+  let .Physaddr addr : physaddr := typ_1
+  match (mag_of_pma pma is_vector) with
+  | none => false
+  | .some mag => (allowed_misaligned (Sail.BitVec.extractLsb addr (xlen -i 1) 0) width mag)
+
+/-- Type quantifiers: width : Nat, 0 < width ∧ width ≤ max_mem_access -/
+def mag_pma_check (pma : PMA) (access : (MemoryAccessType mem_payload)) (paddr : physaddr) (width : Nat) : SailM (Result (Splittability × Nat) misaligned_exception) := do
+  let is_mag_applicable ← do (is_mag_applicable_access access width)
+  if (((is_aligned_paddr paddr width) || (is_mag_applicable && (within_pma_mag pma paddr width
+           (is_vector_access access)))) : Bool)
+  then (pure (Ok (CannotSplit, 0)))
+  else
+    (do
+      match (← (pma_misaligned_exception pma access)) with
+      | .some e => (pure (Err e))
+      | none =>
+        (match (is_mag_applicable, (mag_of_pma pma (is_vector_access access))) with
+        | (true, .some mag) => (pure (Ok (CanSplit, mag)))
+        | (_, _) => (pure (Ok (CanSplit, sys_misaligned_allowed_within_exp)))))
 
 def matching_pma_region_bits_range (regions : (List PMA_Region)) (base : (BitVec 64)) (size : (BitVec 64)) : (Option PMA_Region) :=
   match regions with
@@ -349,4 +486,9 @@ def matching_pma_region_bits_range (regions : (List PMA_Region)) (base : (BitVec
 def matching_pma_region (regions : (List PMA_Region)) (addr : physaddr) (width : Nat) : (Option PMA_Region) :=
   (matching_pma_region_bits_range regions (zero_extend (m := 64) (bits_of_physaddr addr))
     (to_bits (l := 64) width))
+
+def is_valid_physaddr (regions : (List PMA_Region)) (addr : physaddr) : Bool :=
+  (is_some
+    (matching_pma_region_bits_range regions (zero_extend (m := 64) (bits_of_physaddr addr))
+      (zero_extend (m := 64) 1#1)))
 

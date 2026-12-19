@@ -1,10 +1,14 @@
+import LeanRV64D.LeanRV64D
 import LeanRV64D.Flow
+import LeanRV64D.Arith
 import LeanRV64D.Prelude
+import LeanRV64D.Xlen
 import LeanRV64D.Flen
 import LeanRV64D.PlatformConfig
 import LeanRV64D.Types
 import LeanRV64D.Callbacks
 import LeanRV64D.Regs
+import LeanRV64D.SysRegs
 import LeanRV64D.FregType
 
 set_option maxHeartbeats 1_000_000_000
@@ -12,28 +16,28 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
+namespace LeanRV64D
 
-namespace LeanRV64D.Functions
+open ArchSem
 
-open zvk_vsm4r_funct6
-open zvk_vsha2_funct6
-open zvk_vaesem_funct6
-open zvk_vaesef_funct6
-open zvk_vaesdm_funct6
-open zvk_vaesdf_funct6
-open zvabd_vwabda_func6
-open zvabd_vabd_func6
-open zicondop
+namespace Functions
+
 open xRET_type
 open wxfunct6
 open wvxfunct6
 open wvvfunct6
 open wvfunct6
-open wrsop
 open write_kind
 open wmvxfunct6
 open wmvvfunct6
@@ -48,6 +52,7 @@ open vvmfunct6
 open vvmcfunct6
 open vvfunct6
 open vvcmpfunct6
+open vstart_class
 open vregno
 open vregidx
 open vmlsop
@@ -66,10 +71,12 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
-open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -89,7 +96,6 @@ open nxsfunct6
 open nxfunct6
 open nvsfunct6
 open nvfunct6
-open ntl_type
 open nisfunct6
 open nifunct6
 open mvxmafunct6
@@ -100,10 +106,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -146,9 +155,9 @@ open f_bin_op_x_S
 open f_bin_op_f_S
 open f_bin_f_op_H
 open f_bin_f_op_D
-open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -157,57 +166,77 @@ open cbop_zicbop
 open cbop_zicbom
 open cbie
 open cacheop
-open bropw_zbb
-open brop_zbs
-open brop_zbkb
-open brop_zbb
 open breakpoint_cause
 open bop
-open biop_zbs
-open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
+open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
 open Register
 open RV32ZdinxOddRegisterReservedBehavior
+open Privileged_ISA_Version
 open Privilege
+open PointerMaskingMode
 open PmpWriteOnlyReservedBehavior
 open PmpAddrMatchType
 open PTW_Error
 open PTE_Check
+open PM_Ext
+open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
+open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
+open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
 open FeatureEnabledResult
 open FcsrRmReservedBehavior
 open Ext_DataAddr_Check
 open ExtStatus
+open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
-/-- Type quantifiers: n : Nat, n ≥ 0, n ∈ {16, 32, 64, 128} -/
+/-- Type quantifiers: n : Nat, n ≥ 0, List.elem n [16, 32, 64, 128] -/
 def canonical_NaN {n : _} : (BitVec n) :=
   match n with
   | 16 => (0#1 +++ ((ones (n := 5)) +++ (1#1 +++ (zeros (n := 9)))))
@@ -233,15 +262,16 @@ def canonical_NaN_Q (_ : Unit) : (BitVec 128) :=
 def nan_box {n : _} (x : (BitVec k_n)) : (BitVec n) :=
   ((ones (n := (n -i (Sail.BitVec.length x)))) +++ x)
 
-/-- Type quantifiers: k_n : Nat, k_n ≥ 0, m : Nat, m ≥ 0, m ∈ {16, 32, 64, 128} ∧ k_n ≥ m -/
+/-- Type quantifiers: k_n : Nat, k_n ≥ 0, m : Nat, m ≥ 0, List.elem m [16, 32, 64, 128] ∧
+  k_n ≥ m -/
 def nan_unbox {m : _} (x : (BitVec k_n)) : (BitVec m) :=
   if (((Sail.BitVec.length x) == m) : Bool)
   then x
   else
-    (if (((Sail.BitVec.extractLsb x ((Sail.BitVec.length x) -i 1) m) == (ones
-           (n := ((((Sail.BitVec.length x) -i 1) -i m) +i 1)))) : Bool)
-    then (Sail.BitVec.extractLsb x (m -i 1) 0)
-    else (canonical_NaN (n := m)))
+  (if (((Sail.BitVec.extractLsb x ((Sail.BitVec.length x) -i 1) m) == (ones
+         (n := ((((Sail.BitVec.length x) -i 1) -i m) +i 1)))) : Bool)
+  then (Sail.BitVec.extractLsb x (m -i 1) 0)
+  else (canonical_NaN (n := m)))
 
 def fregidx_bits (app_0 : fregidx) : (BitVec 5) :=
   let .Fregidx r := app_0
@@ -256,7 +286,7 @@ def encdec_cfreg_forwards (arg_ : cfregidx) : (BitVec 3) :=
   | .Cfregidx r => r
 
 def encdec_cfreg_backwards (arg_ : (BitVec 3)) : cfregidx :=
-  match arg_ with
+  match (arg_ : BitVec 3) with
   | r => (Cfregidx r)
 
 def encdec_cfreg_forwards_matches (arg_ : cfregidx) : Bool :=
@@ -264,11 +294,11 @@ def encdec_cfreg_forwards_matches (arg_ : cfregidx) : Bool :=
   | .Cfregidx r => true
 
 def encdec_cfreg_backwards_matches (arg_ : (BitVec 3)) : Bool :=
-  match arg_ with
+  match (arg_ : BitVec 3) with
   | r => true
 
 def encdec_freg_backwards (arg_ : (BitVec 5)) : fregidx :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | r => (Fregidx r)
 
 def encdec_freg_forwards_matches (arg_ : fregidx) : Bool :=
@@ -276,27 +306,38 @@ def encdec_freg_forwards_matches (arg_ : fregidx) : Bool :=
   | .Fregidx r => true
 
 def encdec_freg_backwards_matches (arg_ : (BitVec 5)) : Bool :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | r => true
 
-def freg_write_callback (x_0 : fregidx) (x_1 : (BitVec (if ( true  : Bool) then 8 else 4 * 8))) : Unit :=
+def freg_write_callback (x_0 : fregidx) (x_1 : (BitVec (if ( false  : Bool) then 8 else 4 * 8))) : Unit :=
   ()
 
 def dirty_fd_context (_ : Unit) : SailM Unit := do
-  assert (hartSupports Ext_F) "extensions/FD/fdext_regs.sail:111.28-111.29"
-  writeReg mstatus (Sail.BitVec.updateSubrange (← readReg mstatus) 14 13 (extStatus_to_bits Dirty))
+  sail_assert (hartSupports Ext_F) "extensions/FD/fdext_regs.sail:111.28-111.29"
+  writeReg mstatus (Sail.BitVec.updateSubrange (← readReg mstatus) 14 13
+    (extStatus_map_forwards Dirty))
   writeReg mstatus (Sail.BitVec.updateSubrange (← readReg mstatus) (64 -i 1) (64 -i 1) 1#1)
-  (long_csr_write_callback "mstatus" "mstatush" (← readReg mstatus))
+  (pure (long_csr_write_callback (← (csr_name_map_backwards "mstatus"))
+      (← (csr_name_map_backwards "mstatush")) (← (read_mstatus ()))))
+  if ((← (inVirtualPrivilege ())) : Bool)
+  then
+    (do
+      writeReg vsstatus (Sail.BitVec.updateSubrange (← readReg vsstatus) 14 13
+        (extStatus_map_forwards Dirty))
+      writeReg vsstatus (Sail.BitVec.updateSubrange (← readReg vsstatus) (64 -i 1) (64 -i 1) 1#1)
+      (pure (csr_write_callback (← (csr_name_map_backwards "vsstatus"))
+          (Sail.BitVec.extractLsb (← readReg vsstatus) (xlen -i 1) 0))))
+  else (pure ())
 
 def dirty_fd_context_if_present (_ : Unit) : SailM Unit := do
-  assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:118.55-118.56"
+  sail_assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:125.55-125.56"
   if ((hartSupports Ext_F) : Bool)
   then (dirty_fd_context ())
   else (pure ())
 
-def rF (app_0 : fregno) : SailM (BitVec (if ( true  : Bool) then 8 else 4 * 8)) := do
+def rF (app_0 : fregno) : SailM (BitVec (if ( false  : Bool) then 8 else 4 * 8)) := do
   let .Fregno r := app_0
-  assert (hartSupports Ext_F) "extensions/FD/fdext_regs.sail:123.28-123.29"
+  sail_assert (hartSupports Ext_F) "extensions/FD/fdext_regs.sail:130.28-130.29"
   let v ← (( do
     match r with
     | 0 => readReg f0
@@ -333,135 +374,134 @@ def rF (app_0 : fregno) : SailM (BitVec (if ( true  : Bool) then 8 else 4 * 8)) 
     | 31 => readReg f31
     | _ =>
       (do
-        assert false "invalid floating point register number"
+        sail_assert false "invalid floating point register number"
         throw Error.Exit) ) : SailM fregtype )
   (pure (fregval_from_freg v))
 
-def wF (typ_0 : fregno) (in_v : (BitVec (if ( true  : Bool) then 8 else 4 * 8))) : SailM Unit := do
+def wF (typ_0 : fregno) (in_v : (BitVec (if ( false  : Bool) then 8 else 4 * 8))) : SailM Unit := do
   let .Fregno r : fregno := typ_0
-  assert (hartSupports Ext_F) "extensions/FD/fdext_regs.sail:164.28-164.29"
+  sail_assert (hartSupports Ext_F) "extensions/FD/fdext_regs.sail:171.28-171.29"
   let v := (fregval_into_freg in_v)
-  match r with
-  | 0 => writeReg f0 v
-  | 1 => writeReg f1 v
-  | 2 => writeReg f2 v
-  | 3 => writeReg f3 v
-  | 4 => writeReg f4 v
-  | 5 => writeReg f5 v
-  | 6 => writeReg f6 v
-  | 7 => writeReg f7 v
-  | 8 => writeReg f8 v
-  | 9 => writeReg f9 v
-  | 10 => writeReg f10 v
-  | 11 => writeReg f11 v
-  | 12 => writeReg f12 v
-  | 13 => writeReg f13 v
-  | 14 => writeReg f14 v
-  | 15 => writeReg f15 v
-  | 16 => writeReg f16 v
-  | 17 => writeReg f17 v
-  | 18 => writeReg f18 v
-  | 19 => writeReg f19 v
-  | 20 => writeReg f20 v
-  | 21 => writeReg f21 v
-  | 22 => writeReg f22 v
-  | 23 => writeReg f23 v
-  | 24 => writeReg f24 v
-  | 25 => writeReg f25 v
-  | 26 => writeReg f26 v
-  | 27 => writeReg f27 v
-  | 28 => writeReg f28 v
-  | 29 => writeReg f29 v
-  | 30 => writeReg f30 v
-  | _ => writeReg f31 v
+  let _ ← (( do
+    match r with
+    | 0 => writeReg f0 v
+    | 1 => writeReg f1 v
+    | 2 => writeReg f2 v
+    | 3 => writeReg f3 v
+    | 4 => writeReg f4 v
+    | 5 => writeReg f5 v
+    | 6 => writeReg f6 v
+    | 7 => writeReg f7 v
+    | 8 => writeReg f8 v
+    | 9 => writeReg f9 v
+    | 10 => writeReg f10 v
+    | 11 => writeReg f11 v
+    | 12 => writeReg f12 v
+    | 13 => writeReg f13 v
+    | 14 => writeReg f14 v
+    | 15 => writeReg f15 v
+    | 16 => writeReg f16 v
+    | 17 => writeReg f17 v
+    | 18 => writeReg f18 v
+    | 19 => writeReg f19 v
+    | 20 => writeReg f20 v
+    | 21 => writeReg f21 v
+    | 22 => writeReg f22 v
+    | 23 => writeReg f23 v
+    | 24 => writeReg f24 v
+    | 25 => writeReg f25 v
+    | 26 => writeReg f26 v
+    | 27 => writeReg f27 v
+    | 28 => writeReg f28 v
+    | 29 => writeReg f29 v
+    | 30 => writeReg f30 v
+    | _ => writeReg f31 v ) : SailM Unit )
   let _ : Unit := (freg_write_callback (Fregidx (to_bits (l := 5) r)) in_v)
   (dirty_fd_context ())
 
-def rF_bits (app_0 : fregidx) : SailM (BitVec (if ( true  : Bool) then 8 else 4 * 8)) := do
+def rF_bits (app_0 : fregidx) : SailM (BitVec (if ( false  : Bool) then 8 else 4 * 8)) := do
   let .Fregidx i := app_0
   (rF (Fregno (BitVec.toNatInt i)))
 
-def wF_bits (typ_0 : fregidx) (data : (BitVec (if ( true  : Bool) then 8 else 4 * 8))) : SailM Unit := do
+def wF_bits (typ_0 : fregidx) (data : (BitVec (if ( false  : Bool) then 8 else 4 * 8))) : SailM Unit := do
   let .Fregidx i : fregidx := typ_0
   (wF (Fregno (BitVec.toNatInt i)) data)
 
 def rF_BF16 (i : fregidx) : SailM (BitVec 16) := do
   let v ← do (rF_bits i)
-  if (((Sail.BitVec.extractLsb v (flen -i 1) 16) == (ones (n := ((((8 *i 8) -i 1) -i 16) +i 1)))) : Bool)
+  if (((Sail.BitVec.extractLsb v (flen -i 1) 16) == (ones (n := ((((4 *i 8) -i 1) -i 16) +i 1)))) : Bool)
   then (pure (Sail.BitVec.extractLsb v 15 0))
   else (pure canonical_NaN_BF16)
 
 def wF_BF16 (i : fregidx) (data : (BitVec 16)) : SailM Unit := do
-  (wF_bits i (nan_box (n := (8 *i 8)) data))
+  (wF_bits i (nan_box (n := (4 *i 8)) data))
 
 def rF_H (i : fregidx) : SailM (BitVec 16) := do
-  assert (flen ≥b 16) "extensions/FD/fdext_regs.sail:227.19-227.20"
-  assert ((hartSupports Ext_F) && (not (hartSupports Ext_Zfinx))) "extensions/FD/fdext_regs.sail:228.59-228.60"
+  sail_assert (flen ≥b 16) "extensions/FD/fdext_regs.sail:234.19-234.20"
+  sail_assert ((hartSupports Ext_F) && (not (hartSupports Ext_Zfinx))) "extensions/FD/fdext_regs.sail:235.59-235.60"
   (pure (nan_unbox (m := 16) (← (rF_bits i))))
 
 def wF_H (i : fregidx) (data : (BitVec 16)) : SailM Unit := do
-  assert (flen ≥b 16) "extensions/FD/fdext_regs.sail:233.19-233.20"
-  assert ((hartSupports Ext_F) && (not (hartSupports Ext_Zfinx))) "extensions/FD/fdext_regs.sail:234.59-234.60"
-  (wF_bits i (nan_box (n := (8 *i 8)) data))
+  sail_assert (flen ≥b 16) "extensions/FD/fdext_regs.sail:240.19-240.20"
+  sail_assert ((hartSupports Ext_F) && (not (hartSupports Ext_Zfinx))) "extensions/FD/fdext_regs.sail:241.59-241.60"
+  (wF_bits i (nan_box (n := (4 *i 8)) data))
 
 def rF_S (i : fregidx) : SailM (BitVec 32) := do
-  assert (flen ≥b 32) "extensions/FD/fdext_regs.sail:239.19-239.20"
-  assert ((hartSupports Ext_F) && (not (hartSupports Ext_Zfinx))) "extensions/FD/fdext_regs.sail:240.59-240.60"
+  sail_assert (flen ≥b 32) "extensions/FD/fdext_regs.sail:246.19-246.20"
+  sail_assert ((hartSupports Ext_F) && (not (hartSupports Ext_Zfinx))) "extensions/FD/fdext_regs.sail:247.59-247.60"
   (pure (nan_unbox (m := 32) (← (rF_bits i))))
 
 def wF_S (i : fregidx) (data : (BitVec 32)) : SailM Unit := do
-  assert (flen ≥b 32) "extensions/FD/fdext_regs.sail:245.19-245.20"
-  assert ((hartSupports Ext_F) && (not (hartSupports Ext_Zfinx))) "extensions/FD/fdext_regs.sail:246.59-246.60"
-  (wF_bits i (nan_box (n := (8 *i 8)) data))
+  sail_assert (flen ≥b 32) "extensions/FD/fdext_regs.sail:252.19-252.20"
+  sail_assert ((hartSupports Ext_F) && (not (hartSupports Ext_Zfinx))) "extensions/FD/fdext_regs.sail:253.59-253.60"
+  (wF_bits i (nan_box (n := (4 *i 8)) data))
 
 def rF_D (i : fregidx) : SailM (BitVec 64) := do
-  assert (flen ≥b 64) "extensions/FD/fdext_regs.sail:251.19-251.20"
-  assert ((hartSupports Ext_F) && (not (hartSupports Ext_Zfinx))) "extensions/FD/fdext_regs.sail:252.59-252.60"
-  (rF_bits i)
+  sail_assert (flen ≥b 64) "extensions/FD/fdext_regs.sail:258.19-258.20"
+  throw Error.Exit
 
 def wF_D (i : fregidx) (data : (BitVec 64)) : SailM Unit := do
-  assert (flen ≥b 64) "extensions/FD/fdext_regs.sail:257.19-257.20"
-  assert ((hartSupports Ext_F) && (not (hartSupports Ext_Zfinx))) "extensions/FD/fdext_regs.sail:258.59-258.60"
-  (wF_bits i data)
+  sail_assert (flen ≥b 64) "extensions/FD/fdext_regs.sail:264.19-264.20"
+  throw Error.Exit
 
 def rF_or_X_H (i : fregidx) : SailM (BitVec 16) := do
-  assert (flen ≥b 16) "extensions/FD/fdext_regs.sail:268.19-268.20"
-  assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:269.55-269.56"
+  sail_assert (flen ≥b 16) "extensions/FD/fdext_regs.sail:275.19-275.20"
+  sail_assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:276.55-276.56"
   if ((hartSupports Ext_F) : Bool)
   then (rF_H i)
   else (pure (Sail.BitVec.extractLsb (← (rX_bits (fregidx_to_regidx i))) 15 0))
 
 def rF_or_X_S (i : fregidx) : SailM (BitVec 32) := do
-  assert (flen ≥b 32) "extensions/FD/fdext_regs.sail:276.19-276.20"
-  assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:277.55-277.56"
+  sail_assert (flen ≥b 32) "extensions/FD/fdext_regs.sail:283.19-283.20"
+  sail_assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:284.55-284.56"
   if ((hartSupports Ext_F) : Bool)
   then (rF_S i)
   else (pure (Sail.BitVec.extractLsb (← (rX_bits (fregidx_to_regidx i))) 31 0))
 
 def rF_or_X_D (i : fregidx) : SailM (BitVec 64) := do
-  assert (flen ≥b 64) "extensions/FD/fdext_regs.sail:284.19-284.20"
-  assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:285.55-285.56"
+  sail_assert ((flen ≥b 64) || (hartSupports Ext_Zdinx)) "extensions/FD/fdext_regs.sail:291.45-291.46"
+  sail_assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:292.55-292.56"
   if ((hartSupports Ext_F) : Bool)
   then (rF_D i)
   else (pure (Sail.BitVec.extractLsb (← (rX_bits (fregidx_to_regidx i))) 63 0))
 
 def wF_or_X_H (i : fregidx) (data : (BitVec 16)) : SailM Unit := do
-  assert (flen ≥b 16) "extensions/FD/fdext_regs.sail:298.19-298.20"
-  assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:299.55-299.56"
+  sail_assert (flen ≥b 16) "extensions/FD/fdext_regs.sail:305.19-305.20"
+  sail_assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:306.55-306.56"
   if ((hartSupports Ext_F) : Bool)
   then (wF_H i data)
   else (wX_bits (fregidx_to_regidx i) (sign_extend (m := 64) data))
 
 def wF_or_X_S (i : fregidx) (data : (BitVec 32)) : SailM Unit := do
-  assert (flen ≥b 32) "extensions/FD/fdext_regs.sail:306.19-306.20"
-  assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:307.55-307.56"
+  sail_assert (flen ≥b 32) "extensions/FD/fdext_regs.sail:313.19-313.20"
+  sail_assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:314.55-314.56"
   if ((hartSupports Ext_F) : Bool)
   then (wF_S i data)
   else (wX_bits (fregidx_to_regidx i) (sign_extend (m := 64) data))
 
 def wF_or_X_D (i : fregidx) (data : (BitVec 64)) : SailM Unit := do
-  assert (flen ≥b 64) "extensions/FD/fdext_regs.sail:314.20-314.21"
-  assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:315.55-315.56"
+  sail_assert ((flen ≥b 64) || (hartSupports Ext_Zdinx)) "extensions/FD/fdext_regs.sail:321.46-321.47"
+  sail_assert (neq_bool (hartSupports Ext_F) (hartSupports Ext_Zfinx)) "extensions/FD/fdext_regs.sail:322.55-322.56"
   if ((hartSupports Ext_F) : Bool)
   then (wF_D i data)
   else (wX_bits (fregidx_to_regidx i) (sign_extend (m := 64) data))
@@ -502,11 +542,11 @@ def freg_abi_name_raw_backwards (arg_ : String) : SailM (BitVec 5) := do
   | "ft11" => (pure 0b11111#5)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def freg_abi_name_raw_forwards_matches (arg_ : (BitVec 5)) : Bool :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | 0b00000 => true
   | 0b00001 => true
   | 0b00010 => true
@@ -613,11 +653,11 @@ def freg_arch_name_raw_backwards (arg_ : String) : SailM (BitVec 5) := do
   | "f31" => (pure 0b11111#5)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def freg_arch_name_raw_forwards_matches (arg_ : (BitVec 5)) : Bool :=
-  match arg_ with
+  match (arg_ : BitVec 5) with
   | 0b00000 => true
   | 0b00001 => true
   | 0b00010 => true
@@ -690,29 +730,29 @@ def freg_arch_name_raw_backwards_matches (arg_ : String) : Bool :=
 
 def freg_name_backwards (arg_ : String) : SailM fregidx := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((freg_abi_name_raw_backwards_matches mapping0_) : Bool)
     then
       (do
-        match (← (freg_abi_name_raw_backwards mapping0_)) with
+        match ((← (freg_abi_name_raw_backwards mapping0_)) : BitVec 5) with
         | i => (pure (some (Fregidx i))))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | none =>
     (do
-      match (← do
+      match (← (do
         let mapping1_ := head_exp_
         if ((freg_arch_name_raw_backwards_matches mapping1_) : Bool)
         then
           (do
-            match (← (freg_arch_name_raw_backwards mapping1_)) with
+            match ((← (freg_arch_name_raw_backwards mapping1_)) : BitVec 5) with
             | i => (pure (some (Fregidx i))))
-        else (pure none)) with
+        else (pure none))) with
       | .some result => (pure result)
       | _ =>
         (do
-          assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
 
 def freg_name_forwards_matches (arg_ : fregidx) : Bool :=
@@ -721,31 +761,31 @@ def freg_name_forwards_matches (arg_ : fregidx) : Bool :=
     (if ((get_config_use_abi_names ()) : Bool)
     then true
     else
-      (if ((not (get_config_use_abi_names ())) : Bool)
-      then true
-      else false))
+    (if ((not (get_config_use_abi_names ())) : Bool)
+    then true
+    else false))
 
 def freg_name_backwards_matches (arg_ : String) : SailM Bool := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((freg_abi_name_raw_backwards_matches mapping0_) : Bool)
     then
       (do
-        match (← (freg_abi_name_raw_backwards mapping0_)) with
+        match ((← (freg_abi_name_raw_backwards mapping0_)) : BitVec 5) with
         | i => (pure (some true)))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | none =>
     (do
-      match (← do
+      match (← (do
         let mapping1_ := head_exp_
         if ((freg_arch_name_raw_backwards_matches mapping1_) : Bool)
         then
           (do
-            match (← (freg_arch_name_raw_backwards mapping1_)) with
+            match ((← (freg_arch_name_raw_backwards mapping1_)) : BitVec 5) with
             | i => (pure (some true)))
-        else (pure none)) with
+        else (pure none))) with
       | .some result => (pure result)
       | none =>
         (match head_exp_ with
@@ -753,7 +793,7 @@ def freg_name_backwards_matches (arg_ : String) : SailM Bool := do
 
 def freg_or_reg_name_backwards (arg_ : String) : SailM fregidx := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((← (reg_name_backwards_matches mapping0_)) : Bool)
     then
@@ -763,22 +803,22 @@ def freg_or_reg_name_backwards (arg_ : String) : SailM fregidx := do
           (if ((hartSupports Ext_Zfinx) : Bool)
           then (pure (some (Fregidx (zero_extend (m := 5) i))))
           else (pure none)))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | none =>
     (do
-      match (← do
+      match (← (do
         let mapping1_ := head_exp_
         if ((← (freg_name_backwards_matches mapping1_)) : Bool)
         then
           (do
             match (← (freg_name_backwards mapping1_)) with
             | f => (pure (some f)))
-        else (pure none)) with
+        else (pure none))) with
       | .some result => (pure result)
       | _ =>
         (do
-          assert false "Pattern match failure at unknown location"
+          sail_assert false "Pattern match failure at unknown location"
           throw Error.Exit))
 
 def freg_or_reg_name_forwards_matches (arg_ : fregidx) : Bool :=
@@ -789,7 +829,7 @@ def freg_or_reg_name_forwards_matches (arg_ : fregidx) : Bool :=
 
 def freg_or_reg_name_backwards_matches (arg_ : String) : SailM Bool := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((← (reg_name_backwards_matches mapping0_)) : Bool)
     then
@@ -799,18 +839,18 @@ def freg_or_reg_name_backwards_matches (arg_ : String) : SailM Bool := do
           (if ((hartSupports Ext_Zfinx) : Bool)
           then (pure (some true))
           else (pure none)))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | none =>
     (do
-      match (← do
+      match (← (do
         let mapping1_ := head_exp_
         if ((← (freg_name_backwards_matches mapping1_)) : Bool)
         then
           (do
             match (← (freg_name_backwards mapping1_)) with
             | f => (pure (some true)))
-        else (pure none)) with
+        else (pure none))) with
       | .some result => (pure result)
       | none =>
         (match head_exp_ with
@@ -818,7 +858,7 @@ def freg_or_reg_name_backwards_matches (arg_ : String) : SailM Bool := do
 
 def cfreg_name_backwards (arg_ : String) : SailM cfregidx := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((← (freg_name_backwards_matches mapping0_)) : Bool)
     then
@@ -830,11 +870,11 @@ def cfreg_name_backwards (arg_ : String) : SailM cfregidx := do
             (let i : (BitVec 3) := (Sail.BitVec.extractLsb v__4 2 0)
             (pure (some (Cfregidx i))))
           else (pure none)))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def cfreg_name_forwards_matches (arg_ : cfregidx) : Bool :=
@@ -843,7 +883,7 @@ def cfreg_name_forwards_matches (arg_ : cfregidx) : Bool :=
 
 def cfreg_name_backwards_matches (arg_ : String) : SailM Bool := do
   let head_exp_ := arg_
-  match (← do
+  match (← (do
     let mapping0_ := head_exp_
     if ((← (freg_name_backwards_matches mapping0_)) : Bool)
     then
@@ -853,7 +893,7 @@ def cfreg_name_backwards_matches (arg_ : String) : SailM Bool := do
           (if (((Sail.BitVec.extractLsb v__6 4 3) == (0b01#2 : (BitVec 2))) : Bool)
           then (pure (some true))
           else (pure none)))
-    else (pure none)) with
+    else (pure none))) with
   | .some result => (pure result)
   | none =>
     (match head_exp_ with
@@ -891,13 +931,20 @@ def write_fcsr (frm : (BitVec 3)) (fflags : (BitVec 5)) : SailM Unit := do
   (dirty_fd_context_if_present ())
 
 def accrue_fflags (flags : (BitVec 5)) : SailM Unit := do
-  let f ← do (pure ((_get_Fcsr_FFLAGS (← readReg fcsr)) ||| flags))
-  if (((_get_Fcsr_FFLAGS (← readReg fcsr)) != f) : Bool)
-  then
-    (do
-      writeReg fcsr (Sail.BitVec.updateSubrange (← readReg fcsr) 4 0 f)
-      (dirty_fd_context_if_present ()))
-  else (pure ())
-  (csr_name_write_callback "fflags" (zero_extend (m := 64) (_get_Fcsr_FFLAGS (← readReg fcsr))))
-  (csr_name_write_callback "fcsr" (zero_extend (m := 64) (← readReg fcsr)))
+  let new_fflags ← do (pure ((_get_Fcsr_FFLAGS (← readReg fcsr)) ||| flags))
+  let fflags_changed ← do (pure ((_get_Fcsr_FFLAGS (← readReg fcsr)) != new_fflags))
+  let set_dirty : Bool :=
+    match fflags_dirty_policy with
+    | .Fflags_Dirty_Precise => fflags_changed
+    | .Fflags_Dirty_Flag => (flags != (zeros (n := 5)))
+    | .Fflags_Dirty_Instruction => true
+  writeReg fcsr (Sail.BitVec.updateSubrange (← readReg fcsr) 4 0 new_fflags)
+  let _ ← (( do
+    if (set_dirty : Bool)
+    then (dirty_fd_context_if_present ())
+    else (pure ()) ) : SailM Unit )
+  (pure (csr_write_callback (← (csr_name_map_backwards "fflags"))
+      (zero_extend (m := 64) (_get_Fcsr_FFLAGS (← readReg fcsr)))))
+  (pure (csr_write_callback (← (csr_name_map_backwards "fcsr"))
+      (zero_extend (m := 64) (← readReg fcsr))))
 

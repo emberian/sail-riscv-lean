@@ -1,0 +1,20 @@
+diff --git a/model/core/extensions.sail b/model/core/extensions.sail
+index f49a98a1..1cb42aef 100644
+--- a/model/core/extensions.sail
++++ b/model/core/extensions.sail
+@@ -763,6 +763,7 @@ function currentlyEnabled_measure(ext : extension) -> int =
+     Ext_Zihpm => 1, // > Zicsr
+     Ext_Zve32x => 1, // > Zvl32b
+     Ext_Smstateen => 1, // > Zicsr
++    Ext_U => 1, // > Zicsr
+     Ext_Ssstateen => 1, // > Zicsr
+ 
+     // Note: even though these match the default case, making them explicit to
+@@ -782,6 +783,7 @@ function currentlyEnabled_measure(ext : extension) -> int =
+     Ext_Zicfiss => 2, // > Zaamo
+ 
+     Ext_Ssccptr => 3, // > Sv39
++    Ext_Ziccamoc => 3, // > Zacas
+     Ext_Sscsrind => 3, // > Smcsrind
+     Ext_Supm => 3, // > U
+     Ext_Svnapot => 3, // > Sv39

@@ -1,5 +1,32 @@
 # RISC-V ISA Semantics for Lean
 
+## This branch
+
+This branch holds the Lean output of the official [Sail RISC-V
+model](https://github.com/riscv/sail-riscv/) in one configuration:
+RV64IMA, Zicsr, Zifencei, Zicntr, the S and U modes, the hypervisor extension H
+(two-stage translation with Sv39 and Sv39x4), Svade and PMP, built with Lean
+v4.37.0-rc2.
+
+It is regenerated, never edited by hand:
+
+    regen/generate.sh <workdir>
+
+clones Sail and sail-riscv at the revisions in `regen/PINS`, builds Sail in a
+local opam switch, applies `regen/sail-riscv.patch` to the model (two
+termination-measure entries the Lean backend needs at that revision), renders
+`regen/config.json` from sail-riscv's RV64 configuration with `regen/config.jq`,
+runs the Lean backend on the project modules in `regen/modules`, copies the
+output here and applies `patches/*.patch` in order. Lean-side changes to the
+generated output live only in `patches/`.
+
+The model's `instruction` type also carries the instructions of modules that
+sail-riscv's postlude requires (F, D, Zfh, Zfa, Zicfiss, Zicfilp, Zicbom,
+Zicboz); `regen/config.json` reports those extensions unsupported.
+
+The rest of this README describes the upstream build.
+
+
 This translation of the official [SAIL RISC-V
 SPEC](https://github.com/riscv/sail-riscv/) into the [Lean Theorem
 Prover](https://lean-lang.org) covers the full RISC-V SPEC and passes the Lean

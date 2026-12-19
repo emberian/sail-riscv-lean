@@ -7,28 +7,28 @@ set_option maxRecDepth 1_000_000
 set_option linter.unusedVariables false
 set_option match.ignoreUnusedAlts true
 
+-- https://github.com/leanprover/lean4/issues/13858
+-- https://github.com/leanprover/lean4/issues/15685
+set_option backward.do.legacy true
+
+-- https://github.com/leanprover/lean4/issues/15661
+set_option cleanup.letToHave false
+
 open Sail
-open ConcurrencyInterfaceV1
+open Sail.ArchSem
 
 noncomputable section
+namespace LeanRV64D
 
-namespace LeanRV64D.Functions
+open ArchSem
 
-open zvk_vsm4r_funct6
-open zvk_vsha2_funct6
-open zvk_vaesem_funct6
-open zvk_vaesef_funct6
-open zvk_vaesdm_funct6
-open zvk_vaesdf_funct6
-open zvabd_vwabda_func6
-open zvabd_vabd_func6
-open zicondop
+namespace Functions
+
 open xRET_type
 open wxfunct6
 open wvxfunct6
 open wvvfunct6
 open wvfunct6
-open wrsop
 open write_kind
 open wmvxfunct6
 open wmvvfunct6
@@ -43,6 +43,7 @@ open vvmfunct6
 open vvmcfunct6
 open vvfunct6
 open vvcmpfunct6
+open vstart_class
 open vregno
 open vregidx
 open vmlsop
@@ -61,10 +62,12 @@ open vfnunary0
 open vextfunct6
 open vector_support
 open uop
+open trigger_config
+open trigger_addr_type
+open tdata
 open stateen_bit
 open sopw
 open sop
-open seed_opst
 open rounding_mode
 open ropw
 open rop
@@ -84,7 +87,6 @@ open nxsfunct6
 open nxfunct6
 open nvsfunct6
 open nvfunct6
-open ntl_type
 open nisfunct6
 open nifunct6
 open mvxmafunct6
@@ -95,10 +97,13 @@ open mmfunct6
 open misaligned_exception
 open mem_payload
 open maskfunct3
+open mask_type
+open loop_chain_state
 open landing_pad_expectation
 open iop
 open instruction
 open indexed_mop
+open hlvop
 open fwvvmafunct6
 open fwvvfunct6
 open fwvfunct6
@@ -141,9 +146,9 @@ open f_bin_op_x_S
 open f_bin_op_f_S
 open f_bin_f_op_H
 open f_bin_f_op_D
-open extop_zbb
 open extension
 open exception
+open event_csr
 open csrop
 open cregidx
 open checked_cbop
@@ -152,55 +157,75 @@ open cbop_zicbop
 open cbop_zicbom
 open cbie
 open cacheop
-open bropw_zbb
-open brop_zbs
-open brop_zbkb
-open brop_zbb
 open breakpoint_cause
 open bop
-open biop_zbs
-open biop
 open barrier_kind
 open amoop
 open agtype
+open access_kind
 open XtvecModeReservedBehavior
 open XipReadType
 open XenvcfgCbieReservedBehavior
 open WaitReason
 open VectorHalf
+open Trigger
+open Trig_Type
+open Trig_Match
+open Trig_Action
 open TrapVectorMode
 open TrapCause
+open TranslationStage
 open Step
+open Splittability
 open Software_Check_Code
 open Signedness
+open Sdtrig_breakpoint_reentrancy
 open SWCheckCodes
 open SATPMode
 open Reservability
 open Register
 open RV32ZdinxOddRegisterReservedBehavior
+open Privileged_ISA_Version
 open Privilege
+open PointerMaskingMode
 open PmpWriteOnlyReservedBehavior
 open PmpAddrMatchType
 open PTW_Error
 open PTE_Check
+open PM_Ext
+open OOBVstartReservedBehavior
+open MemoryTriggerPayload
 open MemoryRegionType
 open MemoryAccessType
+open MControl_Variant
+open IregType
 open InterruptType
+open IllegalVtypeReservedBehavior
+open IllegalPrivilegeReservedBehavior
 open ISA_Format
+open Hit
 open HartState
+open HGATPMode
+open FflagsDirtyPolicy
 open FetchResult
 open FetchBytes_Result
 open FeatureEnabledResult
 open FcsrRmReservedBehavior
 open Ext_DataAddr_Check
 open ExtStatus
+open ExtContextPolicy
 open ExecutionResult
 open ExceptionType
+open Event
+open Compare_Selection
 open CSRCheckResult
+open CSRBitConfig
 open CSRAccessType
 open AtomicSupport
 open Architecture
 open AmocasOddRegisterReservedBehavior
+open Allowed_Accesses
+open AllowedCBIE
 
 def fsplit_H (xf16 : (BitVec 16)) : ((BitVec 1) × (BitVec 5) × (BitVec 10)) :=
   ((Sail.BitVec.extractLsb xf16 15 15), (Sail.BitVec.extractLsb xf16 14 10), (Sail.BitVec.extractLsb
@@ -261,7 +286,7 @@ def f_is_NaN_H (xf16 : (BitVec 16)) : Bool :=
   let (sign, exp, mant) := (fsplit_H xf16)
   ((exp == (ones (n := 5))) && (mant != (zeros (n := 10))))
 
-/-- Type quantifiers: k_ex842065_ : Bool -/
+/-- Type quantifiers: k_ex21383020_ : Bool -/
 def fle_H (v1 : (BitVec 16)) (v2 : (BitVec 16)) (is_quiet : Bool) : (Bool × (BitVec 5)) :=
   let (s1, e1, m1) := (fsplit_H v1)
   let (s2, e2, m2) := (fsplit_H v2)
@@ -274,15 +299,15 @@ def fle_H (v1 : (BitVec 16)) (v2 : (BitVec 16)) (is_quiet : Bool) : (Bool × (Bi
       then ((BitVec.toNatInt m1) ≤b (BitVec.toNatInt m2))
       else ((BitVec.toNatInt e1) <b (BitVec.toNatInt e2)))
     else
-      (if (((s1 == 0#1) && (s2 == 1#1)) : Bool)
-      then (v1Is0 && v2Is0)
-      else
-        (if (((s1 == 1#1) && (s2 == 0#1)) : Bool)
-        then true
-        else
-          (if ((e1 == e2) : Bool)
-          then ((BitVec.toNatInt m1) ≥b (BitVec.toNatInt m2))
-          else ((BitVec.toNatInt e1) >b (BitVec.toNatInt e2)))))
+    (if (((s1 == 0#1) && (s2 == 1#1)) : Bool)
+    then (v1Is0 && v2Is0)
+    else
+    (if (((s1 == 1#1) && (s2 == 0#1)) : Bool)
+    then true
+    else
+    (if ((e1 == e2) : Bool)
+    then ((BitVec.toNatInt m1) ≥b (BitVec.toNatInt m2))
+    else ((BitVec.toNatInt e1) >b (BitVec.toNatInt e2)))))
   let fflags :=
     if (is_quiet : Bool)
     then
@@ -290,9 +315,9 @@ def fle_H (v1 : (BitVec 16)) (v2 : (BitVec 16)) (is_quiet : Bool) : (Bool × (Bi
       then (nvFlag ())
       else (zeros (n := 5)))
     else
-      (if (((f_is_NaN_H v1) || (f_is_NaN_H v2)) : Bool)
-      then (nvFlag ())
-      else (zeros (n := 5)))
+    (if (((f_is_NaN_H v1) || (f_is_NaN_H v2)) : Bool)
+    then (nvFlag ())
+    else (zeros (n := 5)))
   (result, fflags)
 
 def f_bin_rm_type_mnemonic_H_backwards (arg_ : String) : SailM f_bin_rm_op_H := do
@@ -303,7 +328,7 @@ def f_bin_rm_type_mnemonic_H_backwards (arg_ : String) : SailM f_bin_rm_op_H := 
   | "fdiv.h" => (pure FDIV_H)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def f_bin_rm_type_mnemonic_H_forwards_matches (arg_ : f_bin_rm_op_H) : Bool :=
@@ -329,7 +354,7 @@ def f_madd_type_mnemonic_H_backwards (arg_ : String) : SailM f_madd_op_H := do
   | "fnmadd.h" => (pure FNMADD_H)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def f_madd_type_mnemonic_H_forwards_matches (arg_ : f_madd_op_H) : Bool :=
@@ -356,7 +381,7 @@ def f_bin_f_type_mnemonic_H_backwards (arg_ : String) : SailM f_bin_f_op_H := do
   | "fmax.h" => (pure FMAX_H)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def f_bin_f_type_mnemonic_H_forwards_matches (arg_ : f_bin_f_op_H) : Bool :=
@@ -383,7 +408,7 @@ def f_bin_x_type_mnemonic_H_backwards (arg_ : String) : SailM f_bin_x_op_H := do
   | "fle.h" => (pure FLE_H)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def f_bin_x_type_mnemonic_H_forwards_matches (arg_ : f_bin_x_op_H) : Bool :=
@@ -408,7 +433,7 @@ def f_un_rm_ff_type_mnemonic_H_backwards (arg_ : String) : SailM f_un_rm_ff_op_H
   | "fcvt.d.h" => (pure FCVT_D_H)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def f_un_rm_ff_type_mnemonic_H_forwards_matches (arg_ : f_un_rm_ff_op_H) : Bool :=
@@ -436,7 +461,7 @@ def f_un_rm_fx_type_mnemonic_H_backwards (arg_ : String) : SailM f_un_rm_fx_op_H
   | "fcvt.lu.h" => (pure FCVT_LU_H)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def f_un_rm_fx_type_mnemonic_H_forwards_matches (arg_ : f_un_rm_fx_op_H) : Bool :=
@@ -462,7 +487,7 @@ def f_un_rm_xf_type_mnemonic_H_backwards (arg_ : String) : SailM f_un_rm_xf_op_H
   | "fcvt.h.lu" => (pure FCVT_H_LU)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def f_un_rm_xf_type_mnemonic_H_forwards_matches (arg_ : f_un_rm_xf_op_H) : Bool :=
@@ -485,7 +510,7 @@ def f_un_f_type_mnemonic_H_backwards (arg_ : String) : SailM f_un_f_op_H := do
   | "fmv.h.x" => (pure FMV_H_X)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def f_un_f_type_mnemonic_H_forwards_matches (arg_ : f_un_f_op_H) : Bool :=
@@ -503,7 +528,7 @@ def f_un_x_type_mnemonic_H_backwards (arg_ : String) : SailM f_un_x_op_H := do
   | "fclass.h" => (pure FCLASS_H)
   | _ =>
     (do
-      assert false "Pattern match failure at unknown location"
+      sail_assert false "Pattern match failure at unknown location"
       throw Error.Exit)
 
 def f_un_x_type_mnemonic_H_forwards_matches (arg_ : f_un_x_op_H) : Bool :=
