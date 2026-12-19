@@ -149,11 +149,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop
@@ -225,13 +223,13 @@ open AmocasOddRegisterReservedBehavior
 open Allowed_Accesses
 open AllowedCBIE
 
-/-- Type quantifiers: k_ex21392658_ : Nat, List.elem k_ex21392658_ [16, 32, 64, 128] -/
-def float_is_normal (op : (BitVec k_ex21392658_)) : Bool :=
+/-- Type quantifiers: k_ex21317347_ : Nat, List.elem k_ex21317347_ [16, 32, 64, 128] -/
+def float_is_normal (op : (BitVec k_ex21317347_)) : Bool :=
   let { exp := exp, sign := _, mantissa := _ } := (float_decompose op)
   ((! (is_all_ones exp)) && (! (is_all_zeros exp)))
 
-/-- Type quantifiers: k_ex21392660_ : Nat, List.elem k_ex21392660_ [16, 32, 64, 128] -/
-def float_is_subnormal (op : (BitVec k_ex21392660_)) : Bool :=
+/-- Type quantifiers: k_ex21317349_ : Nat, List.elem k_ex21317349_ [16, 32, 64, 128] -/
+def float_is_subnormal (op : (BitVec k_ex21317349_)) : Bool :=
   let { exp := exp, mantissa := mantissa, sign := _ } := (float_decompose op)
   ((is_all_zeros exp) && (! (is_all_zeros mantissa)))
 

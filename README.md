@@ -21,9 +21,47 @@ runs the Lean backend on the project modules in `regen/modules`, copies the
 output here and applies `patches/*.patch` in order. Lean-side changes to the
 generated output live only in `patches/`.
 
-The model's `instruction` type also carries the instructions of modules that
-sail-riscv's postlude requires (F, D, Zfh, Zfa, Zicfiss, Zicfilp, Zicbom,
-Zicboz); `regen/config.json` reports those extensions unsupported.
+### Postlude without floating-point, CFI and cache-block instructions
+
+Upstream's postlude requires the modules of F, D, Zfh, Zfa, Zicfilp, Zicfiss,
+Zicbom and Zicboz, so their instructions would be in `instruction` whatever the
+configuration. `regen/sail-riscv.patch` drops `FD_instructions`, `FD_core`,
+`Zicfilp_insts`, `Zicfiss_insts`, `Zicbom_insts`, `Zicbom_types` and `Zicboz`
+from postlude's requires (it adds `CFI_types`, a module of types only), and
+makes two edits that do not change the model's behaviour while those
+extensions are off. A configuration that turns one of them on must revert the
+corresponding edit:
+
+- `postlude/transformed_inst.sail`: the arms for `LOAD_FP`, `STORE_FP`,
+  `SSAMOSWAP`, `ZICBOM` and `ZICBOZ` are removed. Those instructions are no
+  longer in the model; with F, D, Zfhmin, Zfbfmin, Zicfiss, Zicbom and Zicboz
+  unsupported their encodings never decoded (each guard starts with
+  `hartSupports`, false), and the compressed forms that expand to
+  `LOAD_FP`/`STORE_FP` need Zcf or Zcd, also unsupported.
+- `postlude/step.sail`: the landing-pad check of a 32-bit instruction drops
+  `not(is_lpad_instruction(fetched_instruction))`, which is true for every
+  instruction but `LPAD`; `LPAD` decodes only when Zicfilp is enabled, and
+  Zicfilp is unsupported. Both landing-pad checks build their exception with
+  the body of `make_landing_pad_exception` (from `Zicfilp_insts`) written in
+  place. The checks themselves stay: `is_landing_pad_expected()` reads the
+  `elp` register, which reset sets to `NO_LP_EXPECTED` and nothing else writes
+  while Zicfilp is unsupported (`update_elp_state` needs `currentlyEnabled`,
+  trap entry and xRET need `hartSupports`).
+
+`instruction` has 72 constructors, and no generated function refers to a
+softfloat function, so `RiscvExtras.lean` declares none.
+
+With Sdtrig off the trigger checks on the fetch and memory paths are dead by
+computation: `match_memory_trigger_before`, `match_memory_trigger_after` and
+`find_highest_priority_pending_trigger` return at once on
+`currentlyEnabled(Ext_Sdtrig) = hartSupports(Ext_Sdtrig) = false`; their
+arguments are still evaluated at the call sites, which read `cur_privilege`
+(and `PC` on fetch) but no trigger register. One read is not guarded by
+Sdtrig: each step computes `fetch_trigger_reentrance` with
+`prevent_reentrance(TA_Breakpoint, cur_privilege)`, which with
+`Use_interrupt_enables` reads `mstatus.MIE` in M-mode, `medeleg` and
+`mstatus.SIE` in S-mode, `medeleg`, `hedeleg` and `vsstatus.SIE` in VS-mode
+(nothing in U and VU), and stores the result in `instr_info`.
 
 ### Configuration
 
@@ -89,7 +127,7 @@ These are the platform's choices where the ISA leaves one. The model has one
 hart: nothing else invalidates the reservation. LR/SC sequences that the ISA
 guarantees to succeed eventually succeed here on their first try.
 
-The 67 floating-point functions (`riscv_f*`) remain axioms.
+The model declares no axioms.
 
 The rest of this README describes the upstream build.
 
@@ -194,7 +232,7 @@ This work was funded by a grant provided by the [Ethereum Foundation](https://et
 
 # Statistics
 
-Lines: 107,176 (this configuration)  
+Lines: 81,124 (this configuration)  
 Definitions: 4,616  
 Inductive definitions: 194  
 Abbreviations: 188  

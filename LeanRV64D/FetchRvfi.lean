@@ -5,6 +5,7 @@ import LeanRV64D.RvfiDii
 import LeanRV64D.PlatformConfig
 import LeanRV64D.Types
 import LeanRV64D.PcAccess
+import LeanRV64D.SysRegs
 import LeanRV64D.AddrChecks
 import LeanRV64D.SyncException
 import LeanRV64D.SysControl
@@ -159,11 +160,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop

@@ -150,11 +150,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop
@@ -510,7 +508,6 @@ def csr_name_map_forwards_matches (arg_ : (BitVec 12)) : Bool :=
   | 0x15D => true
   | 0x24D => true
   | 0x25D => true
-  | 0x011 => true
   | 0xC00 => true
   | 0xC01 => true
   | 0xC02 => true
@@ -805,7 +802,6 @@ def csr_name_map_backwards_matches (arg_ : String) : SailM Bool := do
     | "stimecmph" => (pure (some true))
     | "vstimecmp" => (pure (some true))
     | "vstimecmph" => (pure (some true))
-    | "ssp" => (pure (some true))
     | "cycle" => (pure (some true))
     | "time" => (pure (some true))
     | "instret" => (pure (some true))

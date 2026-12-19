@@ -151,11 +151,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop
@@ -237,6 +235,10 @@ def creg2reg_idx (app_0 : cregidx) : regidx :=
   let .Cregidx i := app_0
   (Regidx (zero_extend (m := 5) (1#1 +++ i)))
 
+def ra : regidx := (Regidx (zero_extend (m := 5) 0b01#2))
+
+def t0 : regidx := (Regidx (zero_extend (m := 5) 0b101#3))
+
 def undefined_Architecture (_ : Unit) : SailM Architecture := do
   (internal_pick [RV32, RV64, RV128])
 
@@ -252,6 +254,13 @@ def num_of_Architecture (arg_ : Architecture) : Int :=
   | .RV32 => 0
   | .RV64 => 1
   | .RV128 => 2
+
+def architecture_bits_backwards (arg_ : (BitVec 2)) : SailM Architecture := do
+  match (arg_ : BitVec 2) with
+  | 0b01 => (pure RV32)
+  | 0b10 => (pure RV64)
+  | 0b11 => (pure RV128)
+  | _ => (internal_error "core/types.sail" 62 "architecture(0b00) is invalid")
 
 def architecture_bits_forwards_matches (arg_ : Architecture) : Bool :=
   match arg_ with

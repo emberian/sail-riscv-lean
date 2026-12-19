@@ -111,18 +111,11 @@ import LeanRV64D.VmemTlb
 import LeanRV64D.Vmem
 import LeanRV64D.InstsBegin
 import LeanRV64D.VmemUtils
-import LeanRV64D.ZicfilpInsts
 import LeanRV64D.BaseInsts
 import LeanRV64D.ZaamoInsts
 import LeanRV64D.MextInsts
 import LeanRV64D.HextInsts
-import LeanRV64D.FextInsts
-import LeanRV64D.DextInsts
-import LeanRV64D.ZfhInsts
-import LeanRV64D.ZfaInsts
 import LeanRV64D.ZicsrInsts
-import LeanRV64D.ZicfissInsts
-import LeanRV64D.ZicbomInsts
 import LeanRV64D.InstsEnd
 import LeanRV64D.CsrEnd
 import LeanRV64D.StepCommon
@@ -286,11 +279,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop
@@ -526,7 +517,6 @@ def sail_model_init (x_0 : Unit) : SailM Unit := do
                                                                                                     include_in_device_tree := 
                                                                                                       true }]
   writeReg tlb (vectorInit none)
-  writeReg ssp (zeros (n := 64))
   writeReg hart_state (HART_ACTIVE ())
   (pure (initialize_registers ()))
 

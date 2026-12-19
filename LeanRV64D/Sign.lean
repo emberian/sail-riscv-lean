@@ -149,11 +149,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop
@@ -225,11 +223,11 @@ open AmocasOddRegisterReservedBehavior
 open Allowed_Accesses
 open AllowedCBIE
 
-/-- Type quantifiers: k_ex21392652_ : Nat, List.elem k_ex21392652_ [16, 32, 64, 128] -/
-def float_is_positive (op : (BitVec k_ex21392652_)) : Bool :=
+/-- Type quantifiers: k_ex21317341_ : Nat, List.elem k_ex21317341_ [16, 32, 64, 128] -/
+def float_is_positive (op : (BitVec k_ex21317341_)) : Bool :=
   (is_highest_zero op)
 
-/-- Type quantifiers: k_ex21392654_ : Nat, List.elem k_ex21392654_ [16, 32, 64, 128] -/
-def float_is_negative (op : (BitVec k_ex21392654_)) : Bool :=
+/-- Type quantifiers: k_ex21317343_ : Nat, List.elem k_ex21317343_ [16, 32, 64, 128] -/
+def float_is_negative (op : (BitVec k_ex21317343_)) : Bool :=
   (is_highest_one op)
 

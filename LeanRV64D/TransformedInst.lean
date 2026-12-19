@@ -153,11 +153,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop
@@ -247,23 +245,15 @@ def transformed_instruction (insn : instruction) : SailM (Option (BitVec 32)) :=
     (pure (some (← (encdec_forwards (LOAD ((zeros (n := 12)), zreg, rd, is_unsigned, width))))))
   | .STORE (_, rs2, _, width) =>
     (pure (some (← (encdec_forwards (STORE ((zeros (n := 12)), rs2, zreg, width))))))
-  | .LOAD_FP (_, _, rd, width) =>
-    (pure (some (← (encdec_forwards (LOAD_FP ((zeros (n := 12)), zreg, rd, width))))))
-  | .STORE_FP (_, rs2, _, width) =>
-    (pure (some (← (encdec_forwards (STORE_FP ((zeros (n := 12)), rs2, zreg, width))))))
   | .LOADRES (aq, rl, _, width, rd) =>
     (pure (some (← (encdec_forwards (LOADRES (aq, rl, zreg, width, rd))))))
   | .STORECON (aq, rl, rs2, _, width, rd) =>
     (pure (some (← (encdec_forwards (STORECON (aq, rl, rs2, zreg, width, rd))))))
   | .AMO (op, aq, rl, rs2, _, width, rd) =>
     (pure (some (← (encdec_forwards (AMO (op, aq, rl, rs2, zreg, width, rd))))))
-  | .SSAMOSWAP (aq, rl, rs2, _, width, rd) =>
-    (pure (some (← (encdec_forwards (SSAMOSWAP (aq, rl, rs2, zreg, width, rd))))))
   | .HLVTYPE (width, op, is_unsigned, _, rd) =>
     (pure (some (← (encdec_forwards (HLVTYPE (width, op, is_unsigned, zreg, rd))))))
   | .HSV (width, _, rs2) => (pure (some (← (encdec_forwards (HSV (width, zreg, rs2))))))
-  | .ZICBOM (cbop, _) => (pure (some (← (encdec_forwards (ZICBOM (cbop, zreg))))))
-  | .ZICBOZ _ => (pure (some (← (encdec_forwards (ZICBOZ zreg)))))
   | _ => (pure none)
 
 def transform_exception_context (ctx : ExceptionContext) (instr_info : instr_info) : SailM ExceptionContext := do

@@ -149,11 +149,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop
@@ -225,18 +223,18 @@ open AmocasOddRegisterReservedBehavior
 open Allowed_Accesses
 open AllowedCBIE
 
-/-- Type quantifiers: k_ex21392644_ : Nat, List.elem k_ex21392644_ [16, 32, 64, 128] -/
-def float_is_nan (op : (BitVec k_ex21392644_)) : Bool :=
+/-- Type quantifiers: k_ex21317333_ : Nat, List.elem k_ex21317333_ [16, 32, 64, 128] -/
+def float_is_nan (op : (BitVec k_ex21317333_)) : Bool :=
   let { exp := exp, mantissa := mantissa, sign := _ } := (float_decompose op)
   ((is_all_ones exp) && (! (is_all_zeros mantissa)))
 
-/-- Type quantifiers: k_ex21392646_ : Nat, List.elem k_ex21392646_ [16, 32, 64, 128] -/
-def float_is_snan (op : (BitVec k_ex21392646_)) : Bool :=
+/-- Type quantifiers: k_ex21317335_ : Nat, List.elem k_ex21317335_ [16, 32, 64, 128] -/
+def float_is_snan (op : (BitVec k_ex21317335_)) : Bool :=
   let { mantissa := mantissa, sign := _, exp := _ } := (float_decompose op)
   ((float_is_nan op) && (is_highest_zero mantissa))
 
-/-- Type quantifiers: k_ex21392648_ : Nat, List.elem k_ex21392648_ [16, 32, 64, 128] -/
-def float_is_qnan (op : (BitVec k_ex21392648_)) : Bool :=
+/-- Type quantifiers: k_ex21317337_ : Nat, List.elem k_ex21317337_ [16, 32, 64, 128] -/
+def float_is_qnan (op : (BitVec k_ex21317337_)) : Bool :=
   let { mantissa := mantissa, sign := _, exp := _ } := (float_decompose op)
   ((float_is_nan op) && (is_highest_one mantissa))
 

@@ -150,11 +150,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop
@@ -235,7 +233,7 @@ def exception_context (e : ExceptionType) (excinfo : (BitVec 64)) : SailM Except
           excinst_offset := (zeros (n := 5))
           ext := none })
 
-/-- Type quantifiers: k_ex21395585_ : Bool -/
+/-- Type quantifiers: k_ex21319897_ : Bool -/
 def make_exception_context (trap : ExceptionType) (excinfo : (BitVec 64)) (excinfo_is_gva : Bool) (excinfo2 : (Option (BitVec 64))) : ExceptionContext :=
   { trap := trap
     excinfo_is_gva := excinfo_is_gva

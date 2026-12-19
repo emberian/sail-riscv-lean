@@ -161,11 +161,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop
@@ -422,6 +420,9 @@ def _update_Misa_M (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
 def _set_Misa_M (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 1)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Misa_M r v)
+
+def _get_Misa_MXL (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v (64 -i 1) (64 -i 2))
 
 def _set_Misa_MXL (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 2)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
@@ -1024,7 +1025,6 @@ def csr_name_map_backwards (arg_ : String) : SailM (BitVec 12) := do
     | "stimecmph" => (pure (some 0x15D#12))
     | "vstimecmp" => (pure (some 0x24D#12))
     | "vstimecmph" => (pure (some 0x25D#12))
-    | "ssp" => (pure (some 0x011#12))
     | "cycle" => (pure (some 0xC00#12))
     | "time" => (pure (some 0xC01#12))
     | "instret" => (pure (some 0xC02#12))
@@ -1083,6 +1083,12 @@ def counter_enabled (index : Nat) (priv : Privilege) : SailM Bool := do
   | .FEATURE_ENABLED => (pure true)
   | _ => (pure false)
 
+def Mk_Hstatus (v : (BitVec 64)) : (BitVec 64) :=
+  v
+
+def _update_Hstatus_VSXL (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
+  (Sail.BitVec.updateSubrange v 33 32 x)
+
 def _get_Hstatus_VTVM (v : (BitVec 64)) : (BitVec 1) :=
   (Sail.BitVec.extractLsb v 20 20)
 
@@ -1093,23 +1099,6 @@ def is_satp_accessible (priv : Privilege) : SailM Bool := do
   | .VirtualSupervisor => (pure ((_get_Hstatus_VTVM (← readReg hstatus)) == 0#1))
   | .User => (pure false)
   | .VirtualUser => (pure false)
-
-def is_ssp_accessible (priv : Privilege) : SailM Bool := do
-  ((currentlyEnabled Ext_Zicfiss) <&&> (do
-    match priv with
-    | .Machine => (pure true)
-    | .Supervisor => (pure ((_get_MEnvcfg_SSE (← readReg menvcfg)) == 1#1))
-    | .User =>
-      ((pure ((_get_MEnvcfg_SSE (← readReg menvcfg)) == 1#1)) <&&> (do
-        ((pure ((_get_SEnvcfg_SSE (← (read_senvcfg ()))) == 1#1)) <||> (do
-          (pure (not (← (currentlyEnabled Ext_S))))))))
-    | .VirtualSupervisor =>
-      ((pure ((_get_MEnvcfg_SSE (← readReg menvcfg)) == 1#1)) <&&> (do
-        (pure ((_get_HEnvcfg_SSE (← (read_henvcfg ()))) == 1#1))))
-    | .VirtualUser =>
-      ((pure ((_get_MEnvcfg_SSE (← readReg menvcfg)) == 1#1)) <&&> (do
-        ((pure ((_get_HEnvcfg_SSE (← (read_henvcfg ()))) == 1#1)) <&&> (do
-          (pure ((_get_SEnvcfg_SSE (← (read_senvcfg ()))) == 1#1))))))))
 
 def _get_Counteren_TM (v : (BitVec 32)) : (BitVec 1) :=
   (Sail.BitVec.extractLsb v 1 1)
@@ -1666,10 +1655,6 @@ def is_CSR_accessible (b__0 : (BitVec 12)) (g__20 : Privilege) (g__21 : CSRAcces
   then (pure ((← (is_vstimecmp_accessible g__20)) && (xlen == 32)))
   else
   (do
-  if ((b__0 == (0x011#12 : (BitVec 12))) : Bool)
-  then (is_ssp_accessible g__20)
-  else
-  (do
   if ((b__0 == (0xC00#12 : (BitVec 12))) : Bool)
   then ((currentlyEnabled Ext_Zicntr) <&&> (do (counter_enabled 0 g__20)))
   else
@@ -1701,7 +1686,7 @@ def is_CSR_accessible (b__0 : (BitVec 12)) (g__20 : Privilege) (g__21 : CSRAcces
     ((currentlyEnabled Ext_Zicntr) <&&> (do
       ((pure (xlen == 32)) <&&> (do
         (counter_enabled 2 g__20)))))
-  else (pure false))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  else (pure false)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 def Mk_Medeleg (v : (BitVec 64)) : (BitVec 64) :=
   v
@@ -2483,6 +2468,9 @@ def _set_Sstatus_SUM (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 1)) : Sail
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Sstatus_SUM r v)
 
+def _get_Mstatus_SXL (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v 35 34)
+
 def _set_Mstatus_SXL (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 2)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Mstatus_SXL r v)
@@ -2498,6 +2486,9 @@ def _set_Mstatus_TVM (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 1)) : Sail
 def _set_Mstatus_TW (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 1)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Mstatus_TW r v)
+
+def _get_Mstatus_UXL (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v 33 32)
 
 def _update_Sstatus_UXL (v : (BitVec 64)) (x : (BitVec 2)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v 33 32 x)
@@ -2720,6 +2711,9 @@ def _update_Hstatus_VSBE (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
 def _set_Hstatus_VSBE (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 1)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Hstatus_VSBE r v)
+
+def _get_Hstatus_VSXL (v : (BitVec 64)) : (BitVec 2) :=
+  (Sail.BitVec.extractLsb v 33 32)
 
 def _set_Hstatus_VSXL (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 2)) : SailM Unit := do
   let r ← do (reg_deref r_ref)
@@ -3009,7 +3003,7 @@ def _set_Satp64_Mode (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 4)) : Sail
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Satp64_Mode r v)
 
-/-- Type quantifiers: vectored_alignment_exp : Nat, k_ex21395515_ : Bool, direct_alignment_exp : Nat, k_ex21395513_
+/-- Type quantifiers: vectored_alignment_exp : Nat, k_ex21319827_ : Bool, direct_alignment_exp : Nat, k_ex21319825_
   : Bool, 2 ≤ direct_alignment_exp ∧ direct_alignment_exp ≤ 24, 2 ≤ vectored_alignment_exp
   ∧ vectored_alignment_exp ≤ 24 -/
 def legalize_tvec (o : (BitVec 64)) (v : (BitVec 64)) (direct_supported : Bool) (direct_alignment_exp : Nat) (vectored_supported : Bool) (vectored_alignment_exp : Nat) : SailM (BitVec 64) := do
@@ -3072,7 +3066,7 @@ def _set_Mcause_IsInterrupt (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 1))
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Mcause_IsInterrupt r v)
 
-/-- Type quantifiers: k_ex21395517_ : Bool -/
+/-- Type quantifiers: k_ex21319829_ : Bool -/
 def legalize_cause (o : (BitVec 64)) (v : (BitVec 64)) (is_scause : Bool) : SailM (BitVec 64) := SailME.run do
   let v := (Mk_Mcause v)
   let code := (_get_Mcause_Cause v)
@@ -3265,7 +3259,7 @@ def undefined_Sstatus (_ : Unit) : SailM (BitVec 64) := do
 def Mk_Sstatus (v : (BitVec 64)) : (BitVec 64) :=
   v
 
-/-- Type quantifiers: k_ex21395543_ : Bool -/
+/-- Type quantifiers: k_ex21319855_ : Bool -/
 def lower_mstatus (m : (BitVec 64)) (virt : Bool) : SailM (BitVec 64) := do
   let s := (Mk_Sstatus (zeros (n := 64)))
   (pure (_update_Sstatus_SIE
@@ -3309,7 +3303,7 @@ def lift_sstatus (m : (BitVec 64)) (s : (BitVec 64)) : (BitVec 64) :=
             (_get_Sstatus_FS s)) (_get_Sstatus_VS s)) (_get_Sstatus_SPP s)) (_get_Sstatus_SPIE s))
     (_get_Sstatus_SIE s))
 
-/-- Type quantifiers: k_ex21395544_ : Bool -/
+/-- Type quantifiers: k_ex21319856_ : Bool -/
 def legalize_sstatus (m : (BitVec 64)) (v : (BitVec 64)) (virt : Bool) : SailM (BitVec 64) := do
   let s := (Mk_Sstatus (zero_extend (m := 64) v))
   let s ← do
@@ -3468,7 +3462,7 @@ def get_vmid (stage : TranslationStage) : SailM (BitVec (if ( 64 = 32  : Bool) t
   then (pure (zeros (n := 14)))
   else (pure (_get_Hgatp64_VMID (Mk_Hgatp64 (← readReg hgatp))))
 
-/-- Type quantifiers: k_ex21395545_ : Bool -/
+/-- Type quantifiers: k_ex21319857_ : Bool -/
 def legalize_satp (arch : Architecture) (is_vsatp : Bool) (prev_value : (BitVec 64)) (written_value : (BitVec 64)) : SailM (BitVec 64) := do
   let s := (Mk_Satp64 written_value)
   let s :=
@@ -3534,4 +3528,17 @@ def num_of_FeatureEnabledResult (arg_ : FeatureEnabledResult) : Int :=
   | .FEATURE_ENABLED => 0
   | .FEATURE_ILLEGAL => 1
   | .FEATURE_VIRTUAL => 2
+
+def architecture (priv : Privilege) : SailM Architecture := do
+  (architecture_bits_backwards
+    (← (do
+      match priv with
+      | .Machine => (pure (_get_Misa_MXL (← readReg misa)))
+      | .Supervisor => (pure (_get_Mstatus_SXL (← readReg mstatus)))
+      | .User => (pure (_get_Mstatus_UXL (← readReg mstatus)))
+      | .VirtualSupervisor => (pure (_get_Hstatus_VSXL (← readReg hstatus)))
+      | .VirtualUser => (pure (_get_Mstatus_UXL (← readReg vsstatus))))))
+
+def in32BitMode (_ : Unit) : SailM Bool := do
+  (pure ((← (architecture (← readReg cur_privilege))) == RV32))
 

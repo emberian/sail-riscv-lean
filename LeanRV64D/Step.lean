@@ -16,6 +16,7 @@ import LeanRV64D.SysExceptions
 import LeanRV64D.SyncException
 import LeanRV64D.SdtrigBaseTypes
 import LeanRV64D.SdtrigControl
+import LeanRV64D.CfiTypes
 import LeanRV64D.ZicfilpRegs
 import LeanRV64D.SysReservation
 import LeanRV64D.SysControl
@@ -23,7 +24,6 @@ import LeanRV64D.Platform
 import LeanRV64D.InterruptImplementation
 import LeanRV64D.Callbacks0
 import LeanRV64D.InstsBegin
-import LeanRV64D.ZicfilpInsts
 import LeanRV64D.InstsEnd
 import LeanRV64D.StepCommon
 import LeanRV64D.StepExt
@@ -180,11 +180,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop
@@ -256,7 +254,7 @@ open AmocasOddRegisterReservedBehavior
 open Allowed_Accesses
 open AllowedCBIE
 
-/-- Type quantifiers: k_ex21396120_ : Bool, _step_no : Nat, 0 ≤ _step_no -/
+/-- Type quantifiers: k_ex21320427_ : Bool, _step_no : Nat, 0 ≤ _step_no -/
 def run_hart_waiting (_step_no : Nat) (wr : WaitReason) (instr_info : instr_info) (exit_wait : Bool) : SailM Step := do
   if ((← (shouldWakeForInterrupt ())) : Bool)
   then
@@ -427,7 +425,10 @@ def run_hart_active (step_no : Nat) : SailM Step := SailME.run do
       if ((← (is_landing_pad_expected ())) : Bool)
       then
         (do
-          let r ← do (trap (make_landing_pad_exception ()))
+          let r ← do
+            (trap
+              (make_instr_exception_context (E_Software_Check ())
+                (zero_extend (m := 64) (software_check_cause_forwards SWC_LANDING_PAD_FAULT))))
           let executed_instruction : (Option instruction) := none
           let instr_info :=
             { fetch_privilege := fetch_privilege
@@ -492,10 +493,13 @@ def run_hart_active (step_no : Nat) : SailM Step := SailME.run do
                               (HAppend.hAppend ") " (← (instruction_to_str fetched_instruction)))))))))))
               (zero_extend (m := 64) (← readReg PC))))
         else (pure ()) ) : SailME Step Unit )
-      if (((← (is_landing_pad_expected ())) && (not (is_lpad_instruction fetched_instruction))) : Bool)
+      if ((← (is_landing_pad_expected ())) : Bool)
       then
         (do
-          let r ← do (trap (make_landing_pad_exception ()))
+          let r ← do
+            (trap
+              (make_instr_exception_context (E_Software_Check ())
+                (zero_extend (m := 64) (software_check_cause_forwards SWC_LANDING_PAD_FAULT))))
           let executed_instruction : (Option instruction) := none
           let instr_info :=
             { fetch_privilege := fetch_privilege
@@ -538,7 +542,7 @@ def wait_is_nop (wr : WaitReason) : Bool :=
   | .WAIT_WRS_STO => false
   | .WAIT_WRS_NTO => false
 
-/-- Type quantifiers: k_ex21396123_ : Bool, step_no : Nat, 0 ≤ step_no -/
+/-- Type quantifiers: k_ex21320430_ : Bool, step_no : Nat, 0 ≤ step_no -/
 def try_step (step_no : Nat) (exit_wait : Bool) : SailM Bool := do
   let _ : Unit := (ext_pre_step_hook ())
   (update_mip ())

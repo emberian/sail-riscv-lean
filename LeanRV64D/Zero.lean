@@ -149,11 +149,9 @@ open exception
 open event_csr
 open csrop
 open cregidx
-open checked_cbop
 open cfregidx
 open cbop_zicbop
 open cbop_zicbom
-open cbie
 open cacheop
 open breakpoint_cause
 open bop
@@ -225,8 +223,8 @@ open AmocasOddRegisterReservedBehavior
 open Allowed_Accesses
 open AllowedCBIE
 
-/-- Type quantifiers: k_ex21392656_ : Nat, List.elem k_ex21392656_ [16, 32, 64, 128] -/
-def float_is_zero (op : (BitVec k_ex21392656_)) : Bool :=
+/-- Type quantifiers: k_ex21317345_ : Nat, List.elem k_ex21317345_ [16, 32, 64, 128] -/
+def float_is_zero (op : (BitVec k_ex21317345_)) : Bool :=
   let { exp := exp, mantissa := mantissa, sign := _ } := (float_decompose op)
   ((is_all_zeros exp) && (is_all_zeros mantissa))
 

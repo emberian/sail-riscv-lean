@@ -1,51 +1,120 @@
 diff --git a/handwritten_support/RiscvExtras.lean b/handwritten_support/RiscvExtras.lean
-index c9fcf4f9..342d5e9f 100644
+index c9fcf4f9..53784111 100644
 --- a/handwritten_support/RiscvExtras.lean
 +++ b/handwritten_support/RiscvExtras.lean
-@@ -19,28 +19,27 @@ def prerr_string (_: String) : Unit := ()
+@@ -19,97 +19,26 @@ def prerr_string (_: String) : Unit := ()
  def putchar {T} (_: T ) : Unit := ()
  def string_of_int (z : Int) := s!"{z}"
  
 -section defs
--
--variable [Arch]
 +-- Platform definitions (sys/platform.sail, core/sys_regs.sail, prelude/prelude.sail), over the
 +-- model's own effects. The LR/SC reservation is defined in Sail (sys/sys_reservation.sail).
  
---- Platform definitions
--section Effectful
+-variable [Arch]
 +/-- A byte written to the console: one character on the model's output (print) effect. -/
 +def plat_term_write (c : BitVec 8) : SailM Unit :=
 +  PreSail.print_effect (Char.ofNat c.toNat).toString
  
--variable {Register : Type} {RegisterType : Register → Type} [DecidableEq Register] [Hashable Register]
+--- Platform definitions
+-section Effectful
 +/-- A byte read from the console: supplied by the environment, a finite choice over its 256 values. -/
 +def plat_term_read (_ : Unit) : SailM (BitVec 8) :=
 +  PreSail.undefined_bitvector 8
  
--axiom plat_term_write {α} : α → SailM Unit
--axiom plat_term_read : Unit → SailM String
+-variable {Register : Type} {RegisterType : Register → Type} [DecidableEq Register] [Hashable Register]
 +/-- Entropy for the Zkr `seed` CSR: a finite choice over the 2^16 values. -/
 +def get_16_random_bits (_ : Unit) : SailM (BitVec 16) :=
 +  PreSail.undefined_bitvector 16
+ 
+-axiom plat_term_write {α} : α → SailM Unit
+-axiom plat_term_read : Unit → SailM String
++/-- Experimental extensions are not enabled in this model. -/
++def sys_enable_experimental_extensions (_ : Unit) : Bool := false
  
 --- Reservations
 -axiom load_reservation : BitVec Arch.addr_size → Nat → SailM Unit
 -axiom match_reservation : BitVec Arch.addr_size → Bool
 -axiom cancel_reservation : Unit → SailM Unit
 -axiom valid_reservation : Unit → Bool
-+/-- Experimental extensions are not enabled in this model. -/
-+def sys_enable_experimental_extensions (_ : Unit) : Bool := false
- 
+-
 -axiom get_16_random_bits : Unit → SailM (BitVec 16)
 -axiom sys_enable_experimental_extensions : Unit → Bool
-+section defs
- 
+-
 -end Effectful
-+variable [Arch]
+-
+--- Floats
+-axiom riscv_f16Add : BitVec 3 → BitVec 16 → BitVec 16 → (BitVec 5 × BitVec 16)
+-axiom riscv_f16Sub : BitVec 3 → BitVec 16 → BitVec 16 → (BitVec 5 × BitVec 16)
+-axiom riscv_f16Mul : BitVec 3 → BitVec 16 → BitVec 16 → (BitVec 5 × BitVec 16)
+-axiom riscv_f16Div : BitVec 3 → BitVec 16 → BitVec 16 → (BitVec 5 × BitVec 16)
+-axiom riscv_f32Add : BitVec 3 → BitVec 32 → BitVec 32 → (BitVec 5 × BitVec 32)
+-axiom riscv_f32Sub : BitVec 3 → BitVec 32 → BitVec 32 → (BitVec 5 × BitVec 32)
+-axiom riscv_f32Mul : BitVec 3 → BitVec 32 → BitVec 32 → (BitVec 5 × BitVec 32)
+-axiom riscv_f32Div : BitVec 3 → BitVec 32 → BitVec 32 → (BitVec 5 × BitVec 32)
+-axiom riscv_f64Add : BitVec 3 → BitVec 64 → BitVec 64 → (BitVec 5 × BitVec 64)
+-axiom riscv_f64Sub : BitVec 3 → BitVec 64 → BitVec 64 → (BitVec 5 × BitVec 64)
+-axiom riscv_f64Mul : BitVec 3 → BitVec 64 → BitVec 64 → (BitVec 5 × BitVec 64)
+-axiom riscv_f64Div : BitVec 3 → BitVec 64 → BitVec 64 → (BitVec 5 × BitVec 64)
+-axiom riscv_f16MulAdd : BitVec 3 → BitVec 16 → BitVec 16 → BitVec 16 → (BitVec 5 × BitVec 16)
+-axiom riscv_f32MulAdd : BitVec 3 → BitVec 32 → BitVec 32 → BitVec 32 → (BitVec 5 × BitVec 32)
+-axiom riscv_f64MulAdd : BitVec 3 → BitVec 64 → BitVec 64 → BitVec 64 → (BitVec 5 × BitVec 64)
+-axiom riscv_f16Sqrt : BitVec 3 → BitVec 16 → (BitVec 5 × BitVec 16)
+-axiom riscv_f32Sqrt : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 32)
+-axiom riscv_f64Sqrt : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 64)
+-axiom riscv_f16ToI32 : BitVec 3 → BitVec 16 → (BitVec 5 × BitVec 32)
+-axiom riscv_f16ToUi32 : BitVec 3 → BitVec 16 → (BitVec 5 × BitVec 32)
+-axiom riscv_i32ToF16 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 16)
+-axiom riscv_ui32ToF16 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 16)
+-axiom riscv_f16ToI64 : BitVec 3 → BitVec 16 → (BitVec 5 × BitVec 64)
+-axiom riscv_f16ToUi64 : BitVec 3 → BitVec 16 → (BitVec 5 × BitVec 64)
+-axiom riscv_i64ToF16 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 16)
+-axiom riscv_ui64ToF16 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 16)
+-axiom riscv_f32ToI32 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 32)
+-axiom riscv_f32ToUi32 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 32)
+-axiom riscv_i32ToF32 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 32)
+-axiom riscv_ui32ToF32 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 32)
+-axiom riscv_f32ToI64 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 64)
+-axiom riscv_f32ToUi64 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 64)
+-axiom riscv_i64ToF32 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 32)
+-axiom riscv_ui64ToF32 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 32)
+-axiom riscv_f64ToI32 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 32)
+-axiom riscv_f64ToUi32 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 32)
+-axiom riscv_i32ToF64 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 64)
+-axiom riscv_ui32ToF64 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 64)
+-axiom riscv_f64ToI64 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 64)
+-axiom riscv_f64ToUi64 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 64)
+-axiom riscv_i64ToF64 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 64)
+-axiom riscv_ui64ToF64 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 64)
+-axiom riscv_f16ToF32 : BitVec 3 → BitVec 16 → (BitVec 5 × BitVec 32)
+-axiom riscv_f16ToF64 : BitVec 3 → BitVec 16 → (BitVec 5 × BitVec 64)
+-axiom riscv_f32ToF64 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 64)
+-axiom riscv_f32ToF16 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 16)
+-axiom riscv_f64ToF16 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 16)
+-axiom riscv_f64ToF32 : BitVec 3 → BitVec 64 → (BitVec 5 × BitVec 32)
+-axiom riscv_f32ToBF16 : BitVec 3 → BitVec 32 → (BitVec 5 × BitVec 16)
+-axiom riscv_f16Lt : BitVec 16 → BitVec 16 → (BitVec 5 × Bool)
+-axiom riscv_f16Lt_quiet : BitVec 16 → BitVec 16 → (BitVec 5 × Bool)
+-axiom riscv_f16Le : BitVec 16 → BitVec 16 → (BitVec 5 × Bool)
+-axiom riscv_f16Le_quiet : BitVec 16 → BitVec 16 → (BitVec 5 × Bool)
+-axiom riscv_f16Eq : BitVec 16 → BitVec 16 → (BitVec 5 × Bool)
+-axiom riscv_f32Lt : BitVec 32 → BitVec 32 → (BitVec 5 × Bool)
+-axiom riscv_f32Lt_quiet : BitVec 32 → BitVec 32 → (BitVec 5 × Bool)
+-axiom riscv_f32Le : BitVec 32 → BitVec 32 → (BitVec 5 × Bool)
+-axiom riscv_f32Le_quiet : BitVec 32 → BitVec 32 → (BitVec 5 × Bool)
+-axiom riscv_f32Eq : BitVec 32 → BitVec 32 → (BitVec 5 × Bool)
+-axiom riscv_f64Lt : BitVec 64 → BitVec 64 → (BitVec 5 × Bool)
+-axiom riscv_f64Lt_quiet : BitVec 64 → BitVec 64 → (BitVec 5 × Bool)
+-axiom riscv_f64Le : BitVec 64 → BitVec 64 → (BitVec 5 × Bool)
+-axiom riscv_f64Le_quiet : BitVec 64 → BitVec 64 → (BitVec 5 × Bool)
+-axiom riscv_f64Eq : BitVec 64 → BitVec 64 → (BitVec 5 × Bool)
+-axiom riscv_f16roundToInt : BitVec 3 → BitVec 16 → Bool → (BitVec 5 × BitVec 16)
+-axiom riscv_f32roundToInt : BitVec 3 → BitVec 32 → Bool → (BitVec 5 × BitVec 32)
+-axiom riscv_f64roundToInt : BitVec 3 → BitVec 64 → Bool → (BitVec 5 × BitVec 64)
++-- The softfloat functions (riscv_f16Add ... riscv_f64roundToInt) are not declared: this model
++-- has no floating-point instructions, and nothing in it refers to them.
  
- -- Floats
- axiom riscv_f16Add : BitVec 3 → BitVec 16 → BitVec 16 → (BitVec 5 × BitVec 16)
+ -- Termination of currentlyEnabled
+ instance : SizeOf extension where
 diff --git a/model/core/extensions.sail b/model/core/extensions.sail
 index f49a98a1..1cb42aef 100644
 --- a/model/core/extensions.sail
@@ -66,6 +135,64 @@ index f49a98a1..1cb42aef 100644
      Ext_Sscsrind => 3, // > Smcsrind
      Ext_Supm => 3, // > U
      Ext_Svnapot => 3, // > Sv39
+diff --git a/model/postlude/step.sail b/model/postlude/step.sail
+index 975cb5e7..9b4f5534 100644
+--- a/model/postlude/step.sail
++++ b/model/postlude/step.sail
+@@ -170,7 +170,7 @@ private function run_hart_active(step_no: nat) -> Step = {
+       // When ELP is set to LP_EXPECTED, the next instruction needs to be
+       // the non-RVC `LPAD` instruction.
+       if is_landing_pad_expected() then {
+-        let r = trap(make_landing_pad_exception());
++        let r = trap(make_instr_exception_context(E_Software_Check(), zero_extend(software_check_cause(SWC_LANDING_PAD_FAULT))));
+         let executed_instruction : option(instruction) = None();
+         let instr_info = struct instr_info { fetch_privilege, fetch_trigger_reentrance, instbits, fetched_instruction, executed_instruction, compressed = true };
+         Step_Execute(r, instr_info)
+@@ -208,8 +208,8 @@ private function run_hart_active(step_no: nat) -> Step = {
+       // When ELP is set to LP_EXPECTED, if the next instruction in
+       // the instruction stream is not LPAD, then a software check
+       // exception with a landing pad fault code is thrown.
+-      if is_landing_pad_expected() & not(is_lpad_instruction(fetched_instruction)) then {
+-        let r = trap(make_landing_pad_exception());
++      if is_landing_pad_expected() then {
++        let r = trap(make_instr_exception_context(E_Software_Check(), zero_extend(software_check_cause(SWC_LANDING_PAD_FAULT))));
+         let executed_instruction : option(instruction) = None();
+         let instr_info = struct instr_info { fetch_privilege, fetch_trigger_reentrance, fetched_instruction, executed_instruction, instbits, compressed = false };
+         Step_Execute(r, instr_info)
+diff --git a/model/postlude/transformed_inst.sail b/model/postlude/transformed_inst.sail
+index 6c7747d2..39147334 100644
+--- a/model/postlude/transformed_inst.sail
++++ b/model/postlude/transformed_inst.sail
+@@ -26,16 +26,11 @@ private function transformed_instruction(insn : instruction) -> option(bits(32))
+   match insn {
+     LOAD(_, _, rd, is_unsigned, width)     => Some(encdec(LOAD(zeros(), zreg, rd, is_unsigned, width))),
+     STORE(_, rs2, _, width)                => Some(encdec(STORE(zeros(), rs2, zreg, width))),
+-    LOAD_FP(_, _, rd, width)               => Some(encdec(LOAD_FP(zeros(), zreg, rd, width))),
+-    STORE_FP(_, rs2, _, width)             => Some(encdec(STORE_FP(zeros(), rs2, zreg, width))),
+     LOADRES(aq, rl, _, width, rd)          => Some(encdec(LOADRES(aq, rl, zreg, width, rd))),
+     STORECON(aq, rl, rs2, _, width, rd)    => Some(encdec(STORECON(aq, rl, rs2, zreg, width, rd))),
+     AMO(op, aq, rl, rs2, _, width, rd)     => Some(encdec(AMO(op, aq, rl, rs2, zreg, width, rd))),
+-    SSAMOSWAP(aq, rl, rs2, _, width, rd)   => Some(encdec(SSAMOSWAP(aq, rl, rs2, zreg, width, rd))),
+     HLVTYPE(width, op, is_unsigned, _, rd) => Some(encdec(HLVTYPE(width, op, is_unsigned, zreg, rd))),
+     HSV(width, _, rs2)                     => Some(encdec(HSV(width, zreg, rs2))),
+-    ZICBOM(cbop, _)                        => Some(encdec(ZICBOM(cbop, zreg))),
+-    ZICBOZ(_)                              => Some(encdec(ZICBOZ(zreg))),
+     _                                      => None(),
+   }
+ 
+diff --git a/model/riscv.sail_project b/model/riscv.sail_project
+index 6e946895..7d9f8b27 100644
+--- a/model/riscv.sail_project
++++ b/model/riscv.sail_project
+@@ -618,7 +618,7 @@ mops {
+ postlude {
+   after extensions, mops, core
+ 
+-  requires prelude, core, sys, exceptions, Smcntrpmf, pmp, Zicfilp_regs, Zicfilp_insts, Sdtrig, I_insts, FD_instructions, Zaamo, Zicfiss_insts, Zalrsc, H_insts, FD_core, A_types, H_types, Zicbom_insts, Zicbom_types, Zicboz, PM_utils
++  requires prelude, core, sys, exceptions, Smcntrpmf, pmp, Zicfilp_regs, CFI_types, Sdtrig, I_insts, Zaamo, Zalrsc, H_insts, A_types, H_types, PM_utils
+ 
+   files
+     postlude/insts_end.sail,
 diff --git a/model/sys/mem.sail b/model/sys/mem.sail
 index 8b488bbf..bd190b7c 100644
 --- a/model/sys/mem.sail
