@@ -14,7 +14,8 @@ It is regenerated, never edited by hand:
 
 clones Sail and sail-riscv at the revisions in `regen/PINS`, builds Sail in a
 local opam switch, applies `regen/sail-riscv.patch` to the model (two
-termination-measure entries the Lean backend needs at that revision), renders
+termination-measure entries the Lean backend needs at that revision, and the
+platform definitions below), renders
 `regen/config.json` from sail-riscv's RV64 configuration with `regen/config.jq`,
 runs the Lean backend on the project modules in `regen/modules`, copies the
 output here and applies `patches/*.patch` in order. Lean-side changes to the
@@ -23,6 +24,28 @@ generated output live only in `patches/`.
 The model's `instruction` type also carries the instructions of modules that
 sail-riscv's postlude requires (F, D, Zfh, Zfa, Zicfiss, Zicfilp, Zicbom,
 Zicboz); `regen/config.json` reports those extensions unsupported.
+
+### Platform definitions
+
+sail-riscv leaves the platform's externs to each backend; for Lean they are in
+`handwritten_support/RiscvExtras.lean`, copied into `LeanRV64D/RiscvExtras.lean`.
+Upstream declares them as axioms. Here they are definitions over the model's
+own effects:
+
+- `plat_term_write`: the byte goes to the output (print) effect.
+- `plat_term_read`, `get_16_random_bits`: a finite choice over all values
+  (console input and entropy come from the environment).
+- `sys_enable_experimental_extensions`: `false`.
+- Reservations: `match_reservation` and `valid_reservation` are pure in the
+  Sail source (`model/sys/sys_reservation.sail`), so they cannot read a
+  reservation cell. The hart keeps no reservation: `load_reservation` and
+  `cancel_reservation` do nothing, `match_reservation` and `valid_reservation`
+  are `false`, so every SC fails without writing memory. Each step of this is
+  allowed behaviour; the ISA's eventual-success guarantee for constrained
+  LR/SC loops is not met. A reservation kept in machine state needs those two
+  functions declared `impure` in the Sail source.
+
+The 67 floating-point functions (`riscv_f*`) remain axioms.
 
 The rest of this README describes the upstream build.
 

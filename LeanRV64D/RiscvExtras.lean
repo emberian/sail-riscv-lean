@@ -19,28 +19,40 @@ def prerr_string (_: String) : Unit := ()
 def putchar {T} (_: T ) : Unit := ()
 def string_of_int (z : Int) := s!"{z}"
 
+-- Platform definitions (sys/platform.sail, sys/sys_reservation.sail, core/sys_regs.sail,
+-- prelude/prelude.sail), over the model's own effects.
+
+/-- A byte written to the console: one character on the model's output (print) effect. -/
+def plat_term_write (c : BitVec 8) : SailM Unit :=
+  PreSail.print_effect (Char.ofNat c.toNat).toString
+
+/-- A byte read from the console: supplied by the environment, a finite choice over its 256 values. -/
+def plat_term_read (_ : Unit) : SailM (BitVec 8) :=
+  PreSail.undefined_bitvector 8
+
+-- Reservations. `match_reservation` and `valid_reservation` are pure functions in the Sail
+-- source, so they cannot read a reservation cell. This hart keeps no reservation: LR records
+-- nothing, no reservation is ever valid, and every SC fails without writing memory.
+
+/-- LR's reservation: not recorded. -/
+def load_reservation (_ : physaddrbits) (_ : Nat) : SailM Unit := pure ()
+/-- Whether an SC's address holds the reservation: never. -/
+def match_reservation (_ : physaddrbits) : Bool := false
+/-- Dropping the reservation: there is none to drop. -/
+def cancel_reservation (_ : Unit) : SailM Unit := pure ()
+/-- Whether a reservation is held (WRS.NTO / WRS.STO wait on it): never. -/
+def valid_reservation (_ : Unit) : Bool := false
+
+/-- Entropy for the Zkr `seed` CSR: a finite choice over the 2^16 values. -/
+def get_16_random_bits (_ : Unit) : SailM (BitVec 16) :=
+  PreSail.undefined_bitvector 16
+
+/-- Experimental extensions are not enabled in this model. -/
+def sys_enable_experimental_extensions (_ : Unit) : Bool := false
+
 section defs
 
 variable [Arch]
-
--- Platform definitions
-section Effectful
-
-variable {Register : Type} {RegisterType : Register → Type} [DecidableEq Register] [Hashable Register]
-
-axiom plat_term_write {α} : α → SailM Unit
-axiom plat_term_read : Unit → SailM String
-
--- Reservations
-axiom load_reservation : BitVec Arch.addr_size → Nat → SailM Unit
-axiom match_reservation : BitVec Arch.addr_size → Bool
-axiom cancel_reservation : Unit → SailM Unit
-axiom valid_reservation : Unit → Bool
-
-axiom get_16_random_bits : Unit → SailM (BitVec 16)
-axiom sys_enable_experimental_extensions : Unit → Bool
-
-end Effectful
 
 -- Floats
 axiom riscv_f16Add : BitVec 3 → BitVec 16 → BitVec 16 → (BitVec 5 × BitVec 16)
