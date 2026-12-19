@@ -36,7 +36,7 @@ sail=$work/sw/_opam/bin/sail
 git -C "$work/sail-riscv" checkout -q -- .
 git -C "$work/sail-riscv" apply "$here/regen/sail-riscv.patch"
 
-cmake -S "$work/sail-riscv" -B "$work/build" -DSAIL_BIN="$sail" > "$work/cmake.log"
+cmake -S "$work/sail-riscv" -B "$work/build" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSAIL_BIN="$sail" > "$work/cmake.log"
 out=$work/out
 rm -rf "$out"; mkdir -p "$out"
 sed 's#^ *//.*##' "$work/build/config/rv64d_v256_e64.json" | jq -f "$here/regen/config.jq" > "$here/regen/config.json"
