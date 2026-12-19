@@ -1,0 +1,8 @@
+diff --git a/lean-toolchain b/lean-toolchain
+index d3f42871..59d793d5 100644
+--- a/lean-toolchain
++++ b/lean-toolchain
+@@ -1 +1 @@
+-leanprover/lean4:v4.34.1
+\ No newline at end of file
++leanprover/lean4:v4.37.0-rc2
