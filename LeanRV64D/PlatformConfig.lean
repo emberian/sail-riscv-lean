@@ -653,6 +653,10 @@ def csr_name_map_forwards (arg_ : (BitVec 12)) : SailM String := do
   | 0x680 => (pure "hgatp")
   | 0x280 => (pure "vsatp")
   | 0x180 => (pure "satp")
+  | 0x14D => (pure "stimecmp")
+  | 0x15D => (pure "stimecmph")
+  | 0x24D => (pure "vstimecmp")
+  | 0x25D => (pure "vstimecmph")
   | 0x011 => (pure "ssp")
   | 0xC00 => (pure "cycle")
   | 0xC01 => (pure "time")
@@ -1202,7 +1206,7 @@ def hartSupports (merge_var : extension) : Bool :=
   | .Ext_Zfhmin => false
   | .Ext_Zfinx => false
   | .Ext_Zdinx => false
-  | .Ext_Zca => false
+  | .Ext_Zca => true
   | .Ext_Zcb => false
   | .Ext_Zcd => false
   | .Ext_Zcf => ((false : Bool) && (xlen == 32))
@@ -1285,7 +1289,7 @@ def hartSupports (merge_var : extension) : Bool :=
   | .Ext_Ssstateen => true
   | .Ext_Ssstrict => true
   | .Ext_Sdtrig => false
-  | .Ext_Sstc => false
+  | .Ext_Sstc => true
   | .Ext_Sstvala => true
   | .Ext_Sstvecd => true
   | .Ext_Ssu64xl => ((hartSupports Ext_S) && (xlen == 64))
@@ -1347,7 +1351,7 @@ def maybe_hlvx_forwards (arg_ : hlvop) : String :=
   | .HLV => ""
   | .HLVX => "x"
 
-/-- Type quantifiers: k_ex21379809_ : Bool -/
+/-- Type quantifiers: k_ex21392774_ : Bool -/
 def maybe_u_forwards (arg_ : Bool) : String :=
   match arg_ with
   | true => "u"
@@ -1642,6 +1646,287 @@ def assembly_forwards (arg_ : instruction) : SailM String := do
                   (String.append (← (reg_name_forwards rs1))
                     (String.append (sep_forwards ())
                       (String.append (← (reg_name_forwards rs2)) ""))))))))))
+  | .C_NOP 0b000000 => (pure "c.nop")
+  | .C_NOP imm =>
+    (do
+      if ((imm != (zeros (n := 6))) : Bool)
+      then
+        (pure (String.append "c.nop"
+            (String.append (spc_forwards ())
+              (String.append (← (hex_bits_signed_6_forwards imm)) ""))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_ADDI4SPN (rdc, nzimm) =>
+    (do
+      if ((nzimm != 0b00000000#8) : Bool)
+      then
+        (pure (String.append "c.addi4spn"
+            (String.append (spc_forwards ())
+              (String.append (← (creg_name_forwards rdc))
+                (String.append (sep_forwards ())
+                  (String.append (← (sp_reg_name_forwards ()))
+                    (String.append (sep_forwards ())
+                      (String.append (← (hex_bits_10_forwards ((nzimm : (BitVec 8)) +++ 0b00#2)))
+                        ""))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_LW (uimm, rsc, rdc) =>
+    (pure (String.append "c.lw"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rdc))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_7_forwards ((uimm : (BitVec 5)) +++ 0b00#2)))
+                (String.append "("
+                  (String.append (← (creg_name_forwards rsc)) (String.append ")" "")))))))))
+  | .C_LD (uimm, rsc, rdc) =>
+    (pure (String.append "c.ld"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rdc))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_8_forwards ((uimm : (BitVec 5)) +++ 0b000#3)))
+                (String.append "("
+                  (String.append (← (creg_name_forwards rsc)) (String.append ")" "")))))))))
+  | .C_SW (uimm, rsc1, rsc2) =>
+    (pure (String.append "c.sw"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rsc2))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_7_forwards ((uimm : (BitVec 5)) +++ 0b00#2)))
+                (String.append "("
+                  (String.append (← (creg_name_forwards rsc1)) (String.append ")" "")))))))))
+  | .C_SD (uimm, rsc1, rsc2) =>
+    (pure (String.append "c.sd"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rsc2))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_8_forwards ((uimm : (BitVec 5)) +++ 0b000#3)))
+                (String.append "("
+                  (String.append (← (creg_name_forwards rsc1)) (String.append ")" "")))))))))
+  | .C_ADDI (imm, rsd) =>
+    (do
+      if ((bne rsd zreg) : Bool)
+      then
+        (pure (String.append "c.addi"
+            (String.append (spc_forwards ())
+              (String.append (← (reg_name_forwards rsd))
+                (String.append (sep_forwards ())
+                  (String.append (← (hex_bits_signed_6_forwards imm)) ""))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_JAL imm =>
+    (do
+      if ((xlen == 32) : Bool)
+      then
+        (pure (String.append "c.jal"
+            (String.append (spc_forwards ())
+              (String.append (← (hex_bits_signed_12_forwards ((imm : (BitVec 11)) +++ 0#1))) ""))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_ADDIW (imm, rsd) =>
+    (pure (String.append "c.addiw"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rsd))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_signed_6_forwards imm)) ""))))))
+  | .C_LI (imm, rd) =>
+    (pure (String.append "c.li"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rd))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_signed_6_forwards imm)) ""))))))
+  | .C_ADDI16SP imm =>
+    (do
+      if ((imm != 0b000000#6) : Bool)
+      then
+        (pure (String.append "c.addi16sp"
+            (String.append (spc_forwards ())
+              (String.append (← (sp_reg_name_forwards ()))
+                (String.append (sep_forwards ())
+                  (String.append (← (hex_bits_signed_10_forwards ((imm : (BitVec 6)) +++ 0x0#4)))
+                    ""))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_LUI (imm, rd) =>
+    (do
+      if (((bne rd sp) && (imm != 0b000000#6)) : Bool)
+      then
+        (pure (String.append "c.lui"
+            (String.append (spc_forwards ())
+              (String.append (← (reg_name_forwards rd))
+                (String.append (sep_forwards ())
+                  (String.append (← (hex_bits_signed_6_forwards imm)) ""))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_SRLI (shamt, rsd) =>
+    (pure (String.append "c.srli"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rsd))
+            (String.append (sep_forwards ()) (String.append (← (hex_bits_6_forwards shamt)) ""))))))
+  | .C_SRAI (shamt, rsd) =>
+    (pure (String.append "c.srai"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rsd))
+            (String.append (sep_forwards ()) (String.append (← (hex_bits_6_forwards shamt)) ""))))))
+  | .C_ANDI (imm, rsd) =>
+    (pure (String.append "c.andi"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rsd))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_signed_6_forwards imm)) ""))))))
+  | .C_SUB (rsd, rs2) =>
+    (pure (String.append "c.sub"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rsd))
+            (String.append (sep_forwards ()) (String.append (← (creg_name_forwards rs2)) ""))))))
+  | .C_XOR (rsd, rs2) =>
+    (pure (String.append "c.xor"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rsd))
+            (String.append (sep_forwards ()) (String.append (← (creg_name_forwards rs2)) ""))))))
+  | .C_OR (rsd, rs2) =>
+    (pure (String.append "c.or"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rsd))
+            (String.append (sep_forwards ()) (String.append (← (creg_name_forwards rs2)) ""))))))
+  | .C_AND (rsd, rs2) =>
+    (pure (String.append "c.and"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rsd))
+            (String.append (sep_forwards ()) (String.append (← (creg_name_forwards rs2)) ""))))))
+  | .C_SUBW (rsd, rs2) =>
+    (pure (String.append "c.subw"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rsd))
+            (String.append (sep_forwards ()) (String.append (← (creg_name_forwards rs2)) ""))))))
+  | .C_ADDW (rsd, rs2) =>
+    (pure (String.append "c.addw"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rsd))
+            (String.append (sep_forwards ()) (String.append (← (creg_name_forwards rs2)) ""))))))
+  | .C_J imm =>
+    (pure (String.append "c.j"
+        (String.append (spc_forwards ())
+          (String.append (← (hex_bits_signed_12_forwards ((imm : (BitVec 11)) +++ 0#1))) ""))))
+  | .C_BEQZ (imm, rs) =>
+    (pure (String.append "c.beqz"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rs))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_signed_9_forwards ((imm : (BitVec 8)) +++ 0#1))) ""))))))
+  | .C_BNEZ (imm, rs) =>
+    (pure (String.append "c.bnez"
+        (String.append (spc_forwards ())
+          (String.append (← (creg_name_forwards rs))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_signed_9_forwards ((imm : (BitVec 8)) +++ 0#1))) ""))))))
+  | .C_SLLI (shamt, rsd) =>
+    (pure (String.append "c.slli"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rsd))
+            (String.append (sep_forwards ()) (String.append (← (hex_bits_6_forwards shamt)) ""))))))
+  | .C_LWSP (uimm, rd) =>
+    (do
+      if ((bne rd zreg) : Bool)
+      then
+        (pure (String.append "c.lwsp"
+            (String.append (spc_forwards ())
+              (String.append (← (reg_name_forwards rd))
+                (String.append (sep_forwards ())
+                  (String.append (← (hex_bits_8_forwards ((uimm : (BitVec 6)) +++ 0b00#2)))
+                    (String.append "("
+                      (String.append (← (sp_reg_name_forwards ())) (String.append ")" "")))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_LDSP (uimm, rd) =>
+    (do
+      if (((bne rd zreg) && (xlen == 64)) : Bool)
+      then
+        (pure (String.append "c.ldsp"
+            (String.append (spc_forwards ())
+              (String.append (← (reg_name_forwards rd))
+                (String.append (sep_forwards ())
+                  (String.append (← (hex_bits_9_forwards ((uimm : (BitVec 6)) +++ 0b000#3)))
+                    (String.append "("
+                      (String.append (← (sp_reg_name_forwards ())) (String.append ")" "")))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_SWSP (uimm, rs2) =>
+    (pure (String.append "c.swsp"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rs2))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_8_forwards ((uimm : (BitVec 6)) +++ 0b00#2)))
+                (String.append "("
+                  (String.append (← (sp_reg_name_forwards ())) (String.append ")" "")))))))))
+  | .C_SDSP (uimm, rs2) =>
+    (pure (String.append "c.sdsp"
+        (String.append (spc_forwards ())
+          (String.append (← (reg_name_forwards rs2))
+            (String.append (sep_forwards ())
+              (String.append (← (hex_bits_9_forwards ((uimm : (BitVec 6)) +++ 0b000#3)))
+                (String.append "("
+                  (String.append (← (sp_reg_name_forwards ())) (String.append ")" "")))))))))
+  | .C_JR rs1 =>
+    (do
+      if ((bne rs1 zreg) : Bool)
+      then
+        (pure (String.append "c.jr"
+            (String.append (spc_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_JALR rs1 =>
+    (do
+      if ((bne rs1 zreg) : Bool)
+      then
+        (pure (String.append "c.jalr"
+            (String.append (spc_forwards ()) (String.append (← (reg_name_forwards rs1)) ""))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_MV (rd, rs2) =>
+    (do
+      if ((bne rs2 zreg) : Bool)
+      then
+        (pure (String.append "c.mv"
+            (String.append (spc_forwards ())
+              (String.append (← (reg_name_forwards rd))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_EBREAK () => (pure "c.ebreak")
+  | .C_ADD (rsd, rs2) =>
+    (do
+      if ((bne rs2 zreg) : Bool)
+      then
+        (pure (String.append "c.add"
+            (String.append (spc_forwards ())
+              (String.append (← (reg_name_forwards rsd))
+                (String.append (sep_forwards ()) (String.append (← (reg_name_forwards rs2)) ""))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
   | .HLVTYPE (width, op, is_unsigned, rs1, rd) =>
     (pure (String.append "hlv"
         (String.append (maybe_hlvx_forwards op)
@@ -2278,6 +2563,77 @@ def assembly_forwards_matches (arg_ : instruction) : Bool :=
   | .MULW (rs2, rs1, rd) => true
   | .DIVW (rs2, rs1, rd, is_unsigned) => true
   | .REMW (rs2, rs1, rd, is_unsigned) => true
+  | .C_NOP 0b000000 => true
+  | .C_NOP imm =>
+    (if ((imm != (zeros (n := 6))) : Bool)
+    then true
+    else false)
+  | .C_ADDI4SPN (rdc, nzimm) =>
+    (if ((nzimm != 0b00000000#8) : Bool)
+    then true
+    else false)
+  | .C_LW (uimm, rsc, rdc) => true
+  | .C_LD (uimm, rsc, rdc) => true
+  | .C_SW (uimm, rsc1, rsc2) => true
+  | .C_SD (uimm, rsc1, rsc2) => true
+  | .C_ADDI (imm, rsd) =>
+    (if ((bne rsd zreg) : Bool)
+    then true
+    else false)
+  | .C_JAL imm =>
+    (if ((xlen == 32) : Bool)
+    then true
+    else false)
+  | .C_ADDIW (imm, rsd) => true
+  | .C_LI (imm, rd) => true
+  | .C_ADDI16SP imm =>
+    (if ((imm != 0b000000#6) : Bool)
+    then true
+    else false)
+  | .C_LUI (imm, rd) =>
+    (if (((bne rd sp) && (imm != 0b000000#6)) : Bool)
+    then true
+    else false)
+  | .C_SRLI (shamt, rsd) => true
+  | .C_SRAI (shamt, rsd) => true
+  | .C_ANDI (imm, rsd) => true
+  | .C_SUB (rsd, rs2) => true
+  | .C_XOR (rsd, rs2) => true
+  | .C_OR (rsd, rs2) => true
+  | .C_AND (rsd, rs2) => true
+  | .C_SUBW (rsd, rs2) => true
+  | .C_ADDW (rsd, rs2) => true
+  | .C_J imm => true
+  | .C_BEQZ (imm, rs) => true
+  | .C_BNEZ (imm, rs) => true
+  | .C_SLLI (shamt, rsd) => true
+  | .C_LWSP (uimm, rd) =>
+    (if ((bne rd zreg) : Bool)
+    then true
+    else false)
+  | .C_LDSP (uimm, rd) =>
+    (if (((bne rd zreg) && (xlen == 64)) : Bool)
+    then true
+    else false)
+  | .C_SWSP (uimm, rs2) => true
+  | .C_SDSP (uimm, rs2) => true
+  | .C_JR rs1 =>
+    (if ((bne rs1 zreg) : Bool)
+    then true
+    else false)
+  | .C_JALR rs1 =>
+    (if ((bne rs1 zreg) : Bool)
+    then true
+    else false)
+  | .C_MV (rd, rs2) =>
+    (if ((bne rs2 zreg) : Bool)
+    then true
+    else false)
+  | .C_EBREAK () => true
+  | .C_ADD (rsd, rs2) =>
+    (if ((bne rs2 zreg) : Bool)
+    then true
+    else false)
   | .HLVTYPE (width, op, is_unsigned, rs1, rd) => true
   | .HSV (width, rs1, rs2) => true
   | .HFENCE_VVMA (rs1, rs2) => true
@@ -2843,7 +3199,7 @@ def _update_Mstateen0_SE0 (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
 def _update_Mstateen0_SRMCFG (v : (BitVec 64)) (x : (BitVec 1)) : (BitVec 64) :=
   (Sail.BitVec.updateSubrange v 55 55 x)
 
-/-- Type quantifiers: k_ex21379873_ : Bool -/
+/-- Type quantifiers: k_ex21392884_ : Bool -/
 def legalize_csr_bit (c : CSRBitConfig) (feature_enabled : Bool) (v : (BitVec 1)) : (BitVec 1) :=
   if ((not feature_enabled) : Bool)
   then 0#1
@@ -3629,7 +3985,7 @@ def lrsc_width_valid (width : Nat) : Bool :=
 def validDoubleRegs {n : _} (regs : (Vector fregidx n)) : Bool :=
   true
 
-/-- Type quantifiers: k_ex21381816_ : Bool, width : Nat, List.elem width [1, 2, 4, 8] -/
+/-- Type quantifiers: k_ex21394827_ : Bool, width : Nat, List.elem width [1, 2, 4, 8] -/
 def valid_load_encdec (width : Nat) (is_unsigned : Bool) : Bool :=
   ((width <b xlen_bytes) || ((not is_unsigned) && (width ≤b xlen_bytes)))
 

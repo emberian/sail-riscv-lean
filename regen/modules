@@ -12,3 +12,5 @@ Zicsr_insts
 Zifencei
 Zicntr
 H_insts
+Zca
+Sstc

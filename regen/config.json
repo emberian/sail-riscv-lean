@@ -536,7 +536,7 @@
       "supported": false
     },
     "Zca": {
-      "supported": false
+      "supported": true
     },
     "Zcf": {
       "supported": false
@@ -868,7 +868,7 @@
       "supported": true
     },
     "Sstc": {
-      "supported": false
+      "supported": true
     },
     "Shgatpa": {
       "supported": true

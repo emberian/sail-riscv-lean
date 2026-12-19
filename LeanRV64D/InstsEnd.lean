@@ -23245,6 +23245,369 @@ noncomputable def encdec_backwards_matches (arg_ : (BitVec 32)) : SailM Bool := 
 
 noncomputable def encdec_compressed_forwards (arg_ : instruction) : SailM (BitVec 16) := do
   match arg_ with
+  | .C_NOP imm =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b000#3 +++ ((Sail.BitVec.extractLsb imm 5 5) +++ (0b00000#5 +++ ((Sail.BitVec.extractLsb
+                    imm 4 0) +++ 0b01#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_ADDI4SPN (rd, nzimm) =>
+    (do
+      if ((←((pure (nzimm != 0b00000000#8)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b000#3 +++ ((Sail.BitVec.extractLsb nzimm 3 2) +++ ((Sail.BitVec.extractLsb nzimm 7
+                  4) +++ ((Sail.BitVec.extractLsb nzimm 0 0) +++ ((Sail.BitVec.extractLsb nzimm 1 1) +++ ((encdec_creg_forwards
+                        rd) +++ 0b00#2)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_LW (uimm, rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b010#3 +++ ((Sail.BitVec.extractLsb uimm 3 1) +++ ((encdec_creg_forwards rs1) +++ ((Sail.BitVec.extractLsb
+                    uimm 0 0) +++ ((Sail.BitVec.extractLsb uimm 4 4) +++ ((encdec_creg_forwards rd) +++ 0b00#2)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_LD (uimm, rs1, rd) =>
+    (do
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b011#3 +++ ((Sail.BitVec.extractLsb uimm 2 0) +++ ((encdec_creg_forwards rs1) +++ ((Sail.BitVec.extractLsb
+                    uimm 4 3) +++ ((encdec_creg_forwards rd) +++ 0b00#2))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_SW (uimm, rs1, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b110#3 +++ ((Sail.BitVec.extractLsb uimm 3 1) +++ ((encdec_creg_forwards rs1) +++ ((Sail.BitVec.extractLsb
+                    uimm 0 0) +++ ((Sail.BitVec.extractLsb uimm 4 4) +++ ((encdec_creg_forwards rs2) +++ 0b00#2)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_SD (uimm, rs1, rs2) =>
+    (do
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b111#3 +++ ((Sail.BitVec.extractLsb uimm 2 0) +++ ((encdec_creg_forwards rs1) +++ ((Sail.BitVec.extractLsb
+                    uimm 4 3) +++ ((encdec_creg_forwards rs2) +++ 0b00#2))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_ADDI (imm, rsd) =>
+    (do
+      if ((←((pure (bne rsd zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b000#3 +++ ((Sail.BitVec.extractLsb imm 5 5) +++ ((encdec_reg_forwards rsd) +++ ((Sail.BitVec.extractLsb
+                    imm 4 0) +++ 0b01#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_JAL imm =>
+    (do
+      if ((←((pure (xlen == 32)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b001#3 +++ ((Sail.BitVec.extractLsb imm 10 10) +++ ((Sail.BitVec.extractLsb imm 3 3) +++ ((Sail.BitVec.extractLsb
+                    imm 8 7) +++ ((Sail.BitVec.extractLsb imm 9 9) +++ ((Sail.BitVec.extractLsb imm
+                        5 5) +++ ((Sail.BitVec.extractLsb imm 6 6) +++ ((Sail.BitVec.extractLsb imm
+                            2 0) +++ ((Sail.BitVec.extractLsb imm 4 4) +++ 0b01#2))))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_ADDIW (imm, rsd) =>
+    (do
+      if ((←((pure (bne rsd zreg)) <&&> (do
+           ((pure (xlen == 64)) <&&> (do
+             (currentlyEnabled Ext_Zca)))))) : Bool)
+      then
+        (pure (0b001#3 +++ ((Sail.BitVec.extractLsb imm 5 5) +++ ((encdec_reg_forwards rsd) +++ ((Sail.BitVec.extractLsb
+                    imm 4 0) +++ 0b01#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_LI (imm, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b010#3 +++ ((Sail.BitVec.extractLsb imm 5 5) +++ ((encdec_reg_forwards rd) +++ ((Sail.BitVec.extractLsb
+                    imm 4 0) +++ 0b01#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_ADDI16SP nzimm =>
+    (do
+      if ((←((pure (nzimm != 0b000000#6)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b011#3 +++ ((Sail.BitVec.extractLsb nzimm 5 5) +++ (0b00010#5 +++ ((Sail.BitVec.extractLsb
+                    nzimm 0 0) +++ ((Sail.BitVec.extractLsb nzimm 2 2) +++ ((Sail.BitVec.extractLsb
+                        nzimm 4 3) +++ ((Sail.BitVec.extractLsb nzimm 1 1) +++ 0b01#2))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_LUI (imm, rd) =>
+    (do
+      if ((←((pure (bne rd sp)) <&&> (do
+           ((pure (imm != 0b000000#6)) <&&> (do
+             (currentlyEnabled Ext_Zca)))))) : Bool)
+      then
+        (pure (0b011#3 +++ ((Sail.BitVec.extractLsb imm 5 5) +++ ((encdec_reg_forwards rd) +++ ((Sail.BitVec.extractLsb
+                    imm 4 0) +++ 0b01#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_SRLI (shamt, rsd) =>
+    (do
+      if ((←((pure ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b100#3 +++ ((Sail.BitVec.extractLsb shamt 5 5) +++ (0b00#2 +++ ((encdec_creg_forwards
+                    rsd) +++ ((Sail.BitVec.extractLsb shamt 4 0) +++ 0b01#2))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_SRAI (shamt, rsd) =>
+    (do
+      if ((←((pure ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b100#3 +++ ((Sail.BitVec.extractLsb shamt 5 5) +++ (0b01#2 +++ ((encdec_creg_forwards
+                    rsd) +++ ((Sail.BitVec.extractLsb shamt 4 0) +++ 0b01#2))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_ANDI (imm, rsd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b100#3 +++ ((Sail.BitVec.extractLsb imm 5 5) +++ (0b10#2 +++ ((encdec_creg_forwards
+                    rsd) +++ ((Sail.BitVec.extractLsb imm 4 0) +++ 0b01#2))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_SUB (rsd, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b100#3 +++ (0#1 +++ (0b11#2 +++ ((encdec_creg_forwards rsd) +++ (0b00#2 +++ ((encdec_creg_forwards
+                        rs2) +++ 0b01#2)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_XOR (rsd, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b100#3 +++ (0#1 +++ (0b11#2 +++ ((encdec_creg_forwards rsd) +++ (0b01#2 +++ ((encdec_creg_forwards
+                        rs2) +++ 0b01#2)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_OR (rsd, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b100#3 +++ (0#1 +++ (0b11#2 +++ ((encdec_creg_forwards rsd) +++ (0b10#2 +++ ((encdec_creg_forwards
+                        rs2) +++ 0b01#2)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_AND (rsd, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b100#3 +++ (0#1 +++ (0b11#2 +++ ((encdec_creg_forwards rsd) +++ (0b11#2 +++ ((encdec_creg_forwards
+                        rs2) +++ 0b01#2)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_SUBW (rsd, rs2) =>
+    (do
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b100#3 +++ (1#1 +++ (0b11#2 +++ ((encdec_creg_forwards rsd) +++ (0b00#2 +++ ((encdec_creg_forwards
+                        rs2) +++ 0b01#2)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_ADDW (rsd, rs2) =>
+    (do
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b100#3 +++ (1#1 +++ (0b11#2 +++ ((encdec_creg_forwards rsd) +++ (0b01#2 +++ ((encdec_creg_forwards
+                        rs2) +++ 0b01#2)))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_J imm =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b101#3 +++ ((Sail.BitVec.extractLsb imm 10 10) +++ ((Sail.BitVec.extractLsb imm 3 3) +++ ((Sail.BitVec.extractLsb
+                    imm 8 7) +++ ((Sail.BitVec.extractLsb imm 9 9) +++ ((Sail.BitVec.extractLsb imm
+                        5 5) +++ ((Sail.BitVec.extractLsb imm 6 6) +++ ((Sail.BitVec.extractLsb imm
+                            2 0) +++ ((Sail.BitVec.extractLsb imm 4 4) +++ 0b01#2))))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_BEQZ (imm, rs) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b110#3 +++ ((Sail.BitVec.extractLsb imm 7 7) +++ ((Sail.BitVec.extractLsb imm 3 2) +++ ((encdec_creg_forwards
+                    rs) +++ ((Sail.BitVec.extractLsb imm 6 5) +++ ((Sail.BitVec.extractLsb imm 1 0) +++ ((Sail.BitVec.extractLsb
+                          imm 4 4) +++ 0b01#2))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_BNEZ (imm, rs) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b111#3 +++ ((Sail.BitVec.extractLsb imm 7 7) +++ ((Sail.BitVec.extractLsb imm 3 2) +++ ((encdec_creg_forwards
+                    rs) +++ ((Sail.BitVec.extractLsb imm 6 5) +++ ((Sail.BitVec.extractLsb imm 1 0) +++ ((Sail.BitVec.extractLsb
+                          imm 4 4) +++ 0b01#2))))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_SLLI (shamt, rsd) =>
+    (do
+      if ((←((pure ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b000#3 +++ ((Sail.BitVec.extractLsb shamt 5 5) +++ ((encdec_reg_forwards rsd) +++ ((Sail.BitVec.extractLsb
+                    shamt 4 0) +++ 0b10#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_LWSP (uimm, rd) =>
+    (do
+      if ((←((pure (bne rd zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b010#3 +++ ((Sail.BitVec.extractLsb uimm 3 3) +++ ((encdec_reg_forwards rd) +++ ((Sail.BitVec.extractLsb
+                    uimm 2 0) +++ ((Sail.BitVec.extractLsb uimm 5 4) +++ 0b10#2))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_LDSP (uimm, rd) =>
+    (do
+      if ((←((pure (bne rd zreg)) <&&> (do
+           ((pure (xlen == 64)) <&&> (do
+             (currentlyEnabled Ext_Zca)))))) : Bool)
+      then
+        (pure (0b011#3 +++ ((Sail.BitVec.extractLsb uimm 2 2) +++ ((encdec_reg_forwards rd) +++ ((Sail.BitVec.extractLsb
+                    uimm 1 0) +++ ((Sail.BitVec.extractLsb uimm 5 3) +++ 0b10#2))))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_SWSP (uimm, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then
+        (pure (0b110#3 +++ ((Sail.BitVec.extractLsb uimm 3 0) +++ ((Sail.BitVec.extractLsb uimm 5 4) +++ ((encdec_reg_forwards
+                    rs2) +++ 0b10#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_SDSP (uimm, rs2) =>
+    (do
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b111#3 +++ ((Sail.BitVec.extractLsb uimm 2 0) +++ ((Sail.BitVec.extractLsb uimm 5 3) +++ ((encdec_reg_forwards
+                    rs2) +++ 0b10#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_JR rs1 =>
+    (do
+      if ((←((pure (bne rs1 zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure (0b100#3 +++ (0#1 +++ ((encdec_reg_forwards rs1) +++ (0b00000#5 +++ 0b10#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_JALR rs1 =>
+    (do
+      if ((←((pure (bne rs1 zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure (0b100#3 +++ (1#1 +++ ((encdec_reg_forwards rs1) +++ (0b00000#5 +++ 0b10#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_MV (rd, rs2) =>
+    (do
+      if ((←((pure (bne rs2 zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b100#3 +++ (0#1 +++ ((encdec_reg_forwards rd) +++ ((encdec_reg_forwards rs2) +++ 0b10#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_EBREAK () =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure (0b1001#4 +++ (0b0000000000#10 +++ 0b10#2)))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
+  | .C_ADD (rsd, rs2) =>
+    (do
+      if ((←((pure (bne rs2 zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then
+        (pure (0b100#3 +++ (1#1 +++ ((encdec_reg_forwards rsd) +++ ((encdec_reg_forwards rs2) +++ 0b10#2)))))
+      else
+        (do
+          sail_assert false "Pattern match failure at unknown location"
+          throw Error.Exit))
   | .C_FLWSP (uimm, rd) =>
     (do
       if ((← (currentlyEnabled Ext_Zcf)) : Bool)
@@ -23354,238 +23717,2026 @@ noncomputable def encdec_compressed_forwards (arg_ : instruction) : SailM (BitVe
 noncomputable def encdec_compressed_backwards (arg_ : (BitVec 16)) : SailM instruction := do
   let head_exp_ := arg_
   match (← (do
-    let v__1461 := head_exp_
-    if (((let mapping0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1461 11 7)
-         (encdec_freg_backwards_matches mapping0_)) && (((Sail.BitVec.extractLsb v__1461 15 13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-               v__1461 1 0) == (0b10#2 : (BitVec 2))))) : Bool)
+    let v__1589 := head_exp_
+    if (((← (do
+           let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1589 12 12)
+           let imm_4_0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1589 6 2)
+           let imm := (imm_5_5_ +++ imm_4_0_)
+           (currentlyEnabled Ext_Zca))) && (((Sail.BitVec.extractLsb v__1589 15 13) == (0b000#3 : (BitVec 3))) && (((Sail.BitVec.extractLsb
+                 v__1589 11 7) == (0b00000#5 : (BitVec 5))) && ((Sail.BitVec.extractLsb v__1589 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+    then
+      (let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1589 12 12)
+      let imm_4_0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1589 6 2)
+      (pure (some
+          (let imm := (imm_5_5_ +++ imm_4_0_)
+          (C_NOP imm)))))
+    else
+    (do
+    if (((let mapping0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1589 4 2)
+         (encdec_creg_backwards_matches mapping0_)) && (((Sail.BitVec.extractLsb v__1589 15 13) == (0b000#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+               v__1589 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
     then
       (do
-        let uimm_5_4_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1461 3 2)
-        let uimm_3_3_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1461 12 12)
-        let uimm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1461 6 4)
-        let mapping0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1461 11 7)
-        let rd := (encdec_freg_backwards mapping0_)
+        let nzimm_7_4_ : (BitVec 4) := (Sail.BitVec.extractLsb v__1589 10 7)
+        let nzimm_3_2_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1589 12 11)
+        let nzimm_1_1_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1589 5 5)
+        let nzimm_0_0_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1589 6 6)
+        let mapping0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1589 4 2)
+        let rd := (encdec_creg_backwards mapping0_)
         if ((← (do
-             let uimm := ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
-             (currentlyEnabled Ext_Zcf))) : Bool)
+             let nzimm := (((nzimm_7_4_ +++ nzimm_3_2_) +++ nzimm_1_1_) +++ nzimm_0_0_)
+             ((pure (nzimm != 0b00000000#8)) <&&> (do
+               (currentlyEnabled Ext_Zca))))) : Bool)
         then
           (pure (some
-              (let uimm := ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
-              (C_FLWSP (uimm, rd)))))
+              (let nzimm := (((nzimm_7_4_ +++ nzimm_3_2_) +++ nzimm_1_1_) +++ nzimm_0_0_)
+              (C_ADDI4SPN (rd, nzimm)))))
         else (pure none))
-    else (pure none))) with
+    else (pure none)))) with
   | .some result => (pure result)
   | none =>
     (do
       match (← (do
-        let v__1458 := head_exp_
-        if (((let mapping1_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1458 6 2)
-             (encdec_freg_backwards_matches mapping1_)) && (((Sail.BitVec.extractLsb v__1458 15 13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                   v__1458 1 0) == (0b10#2 : (BitVec 2))))) : Bool)
+        let v__1586 := head_exp_
+        if (((let mapping2_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1586 4 2)
+             let mapping1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1586 9 7)
+             ((encdec_creg_backwards_matches mapping1_) && (encdec_creg_backwards_matches mapping2_))) && (((Sail.BitVec.extractLsb
+                   v__1586 15 13) == (0b010#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb v__1586 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
         then
           (do
-            let uimm_5_4_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1458 8 7)
-            let uimm_3_0_ : (BitVec 4) := (Sail.BitVec.extractLsb v__1458 12 9)
-            let mapping1_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1458 6 2)
-            let rs2 := (encdec_freg_backwards mapping1_)
-            if ((← (do
-                 let uimm := (uimm_5_4_ +++ uimm_3_0_)
-                 (currentlyEnabled Ext_Zcf))) : Bool)
-            then
-              (pure (some
-                  (let uimm := (uimm_5_4_ +++ uimm_3_0_)
-                  (C_FSWSP (uimm, rs2)))))
-            else (pure none))
+            let uimm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1586 5 5)
+            let uimm_3_1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1586 12 10)
+            let uimm_0_0_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1586 6 6)
+            let mapping2_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1586 4 2)
+            let mapping1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1586 9 7)
+            match ((encdec_creg_backwards mapping1_), (encdec_creg_backwards mapping2_)) with
+            | (rs1, rd) =>
+              (do
+                if ((← (do
+                     let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                     (currentlyEnabled Ext_Zca))) : Bool)
+                then
+                  (pure (some
+                      (let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                      (C_LW (uimm, rs1, rd)))))
+                else (pure none)))
         else (pure none))) with
       | .some result => (pure result)
       | none =>
         (do
           match (← (do
-            let v__1455 := head_exp_
-            if (((let mapping3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1455 4 2)
-                 let mapping2_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1455 9 7)
-                 ((encdec_creg_backwards_matches mapping2_) && (encdec_cfreg_backwards_matches
-                     mapping3_))) && (((Sail.BitVec.extractLsb v__1455 15 13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                       v__1455 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
+            let v__1583 := head_exp_
+            if (((let mapping4_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1583 4 2)
+                 let mapping3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1583 9 7)
+                 ((encdec_creg_backwards_matches mapping3_) && (encdec_creg_backwards_matches
+                     mapping4_))) && (((Sail.BitVec.extractLsb v__1583 15 13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                       v__1583 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
             then
               (do
-                let uimm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1455 5 5)
-                let uimm_3_1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1455 12 10)
-                let uimm_0_0_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1455 6 6)
-                let mapping3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1455 4 2)
-                let mapping2_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1455 9 7)
-                match ((encdec_creg_backwards mapping2_), (encdec_cfreg_backwards mapping3_)) with
+                let uimm_4_3_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1583 6 5)
+                let uimm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1583 12 10)
+                let mapping4_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1583 4 2)
+                let mapping3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1583 9 7)
+                match ((encdec_creg_backwards mapping3_), (encdec_creg_backwards mapping4_)) with
                 | (rs1, rd) =>
                   (do
                     if ((← (do
-                         let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
-                         (currentlyEnabled Ext_Zcf))) : Bool)
+                         let uimm := (uimm_4_3_ +++ uimm_2_0_)
+                         ((pure (xlen == 64)) <&&> (do
+                           (currentlyEnabled Ext_Zca))))) : Bool)
                     then
                       (pure (some
-                          (let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
-                          (C_FLW (uimm, rs1, rd)))))
+                          (let uimm := (uimm_4_3_ +++ uimm_2_0_)
+                          (C_LD (uimm, rs1, rd)))))
                     else (pure none)))
             else (pure none))) with
           | .some result => (pure result)
           | none =>
             (do
               match (← (do
-                let v__1452 := head_exp_
-                if (((let mapping5_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1452 4 2)
-                     let mapping4_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1452 9 7)
-                     ((encdec_creg_backwards_matches mapping4_) && (encdec_cfreg_backwards_matches
-                         mapping5_))) && (((Sail.BitVec.extractLsb v__1452 15 13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                           v__1452 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
+                let v__1580 := head_exp_
+                if (((let mapping6_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1580 4 2)
+                     let mapping5_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1580 9 7)
+                     ((encdec_creg_backwards_matches mapping5_) && (encdec_creg_backwards_matches
+                         mapping6_))) && (((Sail.BitVec.extractLsb v__1580 15 13) == (0b110#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                           v__1580 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
                 then
                   (do
-                    let uimm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1452 5 5)
-                    let uimm_3_1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1452 12 10)
-                    let uimm_0_0_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1452 6 6)
-                    let mapping5_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1452 4 2)
-                    let mapping4_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1452 9 7)
-                    match ((encdec_creg_backwards mapping4_), (encdec_cfreg_backwards mapping5_)) with
+                    let uimm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1580 5 5)
+                    let uimm_3_1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1580 12 10)
+                    let uimm_0_0_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1580 6 6)
+                    let mapping6_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1580 4 2)
+                    let mapping5_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1580 9 7)
+                    match ((encdec_creg_backwards mapping5_), (encdec_creg_backwards mapping6_)) with
                     | (rs1, rs2) =>
                       (do
                         if ((← (do
                              let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
-                             (currentlyEnabled Ext_Zcf))) : Bool)
+                             (currentlyEnabled Ext_Zca))) : Bool)
                         then
                           (pure (some
                               (let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
-                              (C_FSW (uimm, rs1, rs2)))))
+                              (C_SW (uimm, rs1, rs2)))))
                         else (pure none)))
                 else (pure none))) with
               | .some result => (pure result)
               | none =>
                 (do
                   match (← (do
-                    let v__1449 := head_exp_
-                    if (((let mapping6_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1449 11 7)
-                         (encdec_freg_backwards_matches mapping6_)) && (((Sail.BitVec.extractLsb
-                               v__1449 15 13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                               v__1449 1 0) == (0b10#2 : (BitVec 2))))) : Bool)
+                    let v__1577 := head_exp_
+                    if (((let mapping8_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1577 4 2)
+                         let mapping7_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1577 9 7)
+                         ((encdec_creg_backwards_matches mapping7_) && (encdec_creg_backwards_matches
+                             mapping8_))) && (((Sail.BitVec.extractLsb v__1577 15 13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                               v__1577 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
                     then
                       (do
-                        let uimm_5_3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1449 4 2)
-                        let uimm_2_2_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1449 12 12)
-                        let uimm_1_0_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1449 6 5)
-                        let mapping6_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1449 11 7)
-                        let rd := (encdec_freg_backwards mapping6_)
-                        if ((← (do
-                             let uimm := ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
-                             (currentlyEnabled Ext_Zcd))) : Bool)
-                        then
-                          (pure (some
-                              (let uimm := ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
-                              (C_FLDSP (uimm, rd)))))
-                        else (pure none))
+                        let uimm_4_3_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1577 6 5)
+                        let uimm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1577 12 10)
+                        let mapping8_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1577 4 2)
+                        let mapping7_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1577 9 7)
+                        match ((encdec_creg_backwards mapping7_), (encdec_creg_backwards mapping8_)) with
+                        | (rs1, rs2) =>
+                          (do
+                            if ((← (do
+                                 let uimm := (uimm_4_3_ +++ uimm_2_0_)
+                                 ((pure (xlen == 64)) <&&> (do
+                                   (currentlyEnabled Ext_Zca))))) : Bool)
+                            then
+                              (pure (some
+                                  (let uimm := (uimm_4_3_ +++ uimm_2_0_)
+                                  (C_SD (uimm, rs1, rs2)))))
+                            else (pure none)))
                     else (pure none))) with
                   | .some result => (pure result)
                   | none =>
                     (do
                       match (← (do
-                        let v__1446 := head_exp_
-                        if (((let mapping7_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1446 6 2)
-                             (encdec_freg_backwards_matches mapping7_)) && (((Sail.BitVec.extractLsb
-                                   v__1446 15 13) == (0b101#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                                   v__1446 1 0) == (0b10#2 : (BitVec 2))))) : Bool)
+                        let v__1574 := head_exp_
+                        if (((let mapping9_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1574 11 7)
+                             (encdec_reg_backwards_matches mapping9_)) && (((Sail.BitVec.extractLsb
+                                   v__1574 15 13) == (0b000#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                   v__1574 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
                         then
                           (do
-                            let uimm_5_3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1446 9 7)
-                            let uimm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1446 12 10)
-                            let mapping7_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1446 6 2)
-                            let rs2 := (encdec_freg_backwards mapping7_)
+                            let mapping9_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1574 11 7)
+                            let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1574 12 12)
+                            let imm_4_0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1574 6 2)
+                            let rsd ← do (encdec_reg_backwards mapping9_)
                             if ((← (do
-                                 let uimm := (uimm_5_3_ +++ uimm_2_0_)
-                                 (currentlyEnabled Ext_Zcd))) : Bool)
+                                 let imm := (imm_5_5_ +++ imm_4_0_)
+                                 ((pure (bne rsd zreg)) <&&> (do
+                                   (currentlyEnabled Ext_Zca))))) : Bool)
                             then
                               (pure (some
-                                  (let uimm := (uimm_5_3_ +++ uimm_2_0_)
-                                  (C_FSDSP (uimm, rs2)))))
+                                  (let imm := (imm_5_5_ +++ imm_4_0_)
+                                  (C_ADDI (imm, rsd)))))
                             else (pure none))
                         else (pure none))) with
                       | .some result => (pure result)
                       | none =>
                         (do
                           match (← (do
-                            let v__1443 := head_exp_
-                            if (((let mapping9_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1443 4 2)
-                                 let mapping8_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1443 9 7)
-                                 ((encdec_creg_backwards_matches mapping8_) && (encdec_cfreg_backwards_matches
-                                     mapping9_))) && (((Sail.BitVec.extractLsb v__1443 15 13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                                       v__1443 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
+                            let v__1568 := head_exp_
+                            if (((← (do
+                                   let imm_9_9_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1568 8 8)
+                                   let imm_8_7_ : (BitVec 2) :=
+                                     (Sail.BitVec.extractLsb v__1568 10 9)
+                                   let imm_6_6_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1568 6 6)
+                                   let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1568 7 7)
+                                   let imm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1568 2 2)
+                                   let imm_3_3_ : (BitVec 1) :=
+                                     (Sail.BitVec.extractLsb v__1568 11 11)
+                                   let imm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1568 5 3)
+                                   let imm_10_10_ : (BitVec 1) :=
+                                     (Sail.BitVec.extractLsb v__1568 12 12)
+                                   let imm :=
+                                     (((((((imm_10_10_ +++ imm_9_9_) +++ imm_8_7_) +++ imm_6_6_) +++ imm_5_5_) +++ imm_4_4_) +++ imm_3_3_) +++ imm_2_0_)
+                                   ((pure (xlen == 32)) <&&> (do
+                                     (currentlyEnabled Ext_Zca))))) && (((Sail.BitVec.extractLsb
+                                       v__1568 15 13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                       v__1568 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
+                            then
+                              (let imm_9_9_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1568 8 8)
+                              let imm_8_7_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1568 10 9)
+                              let imm_6_6_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1568 6 6)
+                              let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1568 7 7)
+                              let imm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1568 2 2)
+                              let imm_3_3_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1568 11 11)
+                              let imm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1568 5 3)
+                              let imm_10_10_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1568 12 12)
+                              (pure (some
+                                  (let imm :=
+                                    (((((((imm_10_10_ +++ imm_9_9_) +++ imm_8_7_) +++ imm_6_6_) +++ imm_5_5_) +++ imm_4_4_) +++ imm_3_3_) +++ imm_2_0_)
+                                  (C_JAL imm)))))
+                            else
+                            (do
+                            if (((let mapping10_ : (BitVec 5) :=
+                                   (Sail.BitVec.extractLsb v__1568 11 7)
+                                 (encdec_reg_backwards_matches mapping10_)) && (((Sail.BitVec.extractLsb
+                                       v__1568 15 13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                       v__1568 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
                             then
                               (do
-                                let uimm_4_3_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1443 6 5)
-                                let uimm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1443 12 10)
-                                let mapping9_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1443 4 2)
-                                let mapping8_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1443 9 7)
-                                match ((encdec_creg_backwards mapping8_), (encdec_cfreg_backwards
-                                  mapping9_)) with
-                                | (rs1, rd) =>
-                                  (do
-                                    if ((← (do
-                                         let uimm := (uimm_4_3_ +++ uimm_2_0_)
-                                         (currentlyEnabled Ext_Zcd))) : Bool)
-                                    then
-                                      (pure (some
-                                          (let uimm := (uimm_4_3_ +++ uimm_2_0_)
-                                          (C_FLD (uimm, rs1, rd)))))
-                                    else (pure none)))
-                            else (pure none))) with
+                                let mapping10_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1568 11 7)
+                                let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1568 12 12)
+                                let imm_4_0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1568 6 2)
+                                let rsd ← do (encdec_reg_backwards mapping10_)
+                                if ((← (do
+                                     let imm := (imm_5_5_ +++ imm_4_0_)
+                                     ((pure (bne rsd zreg)) <&&> (do
+                                       ((pure (xlen == 64)) <&&> (do
+                                         (currentlyEnabled Ext_Zca))))))) : Bool)
+                                then
+                                  (pure (some
+                                      (let imm := (imm_5_5_ +++ imm_4_0_)
+                                      (C_ADDIW (imm, rsd)))))
+                                else (pure none))
+                            else (pure none)))) with
                           | .some result => (pure result)
                           | none =>
                             (do
                               match (← (do
-                                let v__1440 := head_exp_
-                                if (((let mapping11_ : (BitVec 3) :=
-                                       (Sail.BitVec.extractLsb v__1440 4 2)
-                                     let mapping10_ : (BitVec 3) :=
-                                       (Sail.BitVec.extractLsb v__1440 9 7)
-                                     ((encdec_creg_backwards_matches mapping10_) && (encdec_cfreg_backwards_matches
-                                         mapping11_))) && (((Sail.BitVec.extractLsb v__1440 15 13) == (0b101#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                                           v__1440 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
+                                let v__1565 := head_exp_
+                                if (((let mapping11_ : (BitVec 5) :=
+                                       (Sail.BitVec.extractLsb v__1565 11 7)
+                                     (encdec_reg_backwards_matches mapping11_)) && (((Sail.BitVec.extractLsb
+                                           v__1565 15 13) == (0b010#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                           v__1565 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
                                 then
                                   (do
-                                    let uimm_4_3_ : (BitVec 2) :=
-                                      (Sail.BitVec.extractLsb v__1440 6 5)
-                                    let uimm_2_0_ : (BitVec 3) :=
-                                      (Sail.BitVec.extractLsb v__1440 12 10)
-                                    let mapping11_ : (BitVec 3) :=
-                                      (Sail.BitVec.extractLsb v__1440 4 2)
-                                    let mapping10_ : (BitVec 3) :=
-                                      (Sail.BitVec.extractLsb v__1440 9 7)
-                                    match ((encdec_creg_backwards mapping10_), (encdec_cfreg_backwards
-                                      mapping11_)) with
-                                    | (rs1, rs2) =>
-                                      (do
-                                        if ((← (do
-                                             let uimm := (uimm_4_3_ +++ uimm_2_0_)
-                                             (currentlyEnabled Ext_Zcd))) : Bool)
-                                        then
-                                          (pure (some
-                                              (let uimm := (uimm_4_3_ +++ uimm_2_0_)
-                                              (C_FSD (uimm, rs1, rs2)))))
-                                        else (pure none)))
+                                    let mapping11_ : (BitVec 5) :=
+                                      (Sail.BitVec.extractLsb v__1565 11 7)
+                                    let imm_5_5_ : (BitVec 1) :=
+                                      (Sail.BitVec.extractLsb v__1565 12 12)
+                                    let imm_4_0_ : (BitVec 5) :=
+                                      (Sail.BitVec.extractLsb v__1565 6 2)
+                                    let rd ← do (encdec_reg_backwards mapping11_)
+                                    if ((← (do
+                                         let imm := (imm_5_5_ +++ imm_4_0_)
+                                         (currentlyEnabled Ext_Zca))) : Bool)
+                                    then
+                                      (pure (some
+                                          (let imm := (imm_5_5_ +++ imm_4_0_)
+                                          (C_LI (imm, rd)))))
+                                    else (pure none))
                                 else (pure none))) with
                               | .some result => (pure result)
                               | none =>
                                 (do
-                                  let v__1424 := head_exp_
-                                  if (((←((currentlyEnabled Ext_Zicfiss) <&&> (do
-                                         ((currentlyEnabled Ext_Zcmop) <&&> (do
-                                           (zicfiss_xSSE (← readReg cur_privilege))))))) && (v__1424 == (0x6081#16 : (BitVec 16)))) : Bool)
-                                  then (pure (C_SSPUSH ()))
-                                  else
-                                  (do
-                                  if (((←((currentlyEnabled Ext_Zicfiss) <&&> (do
-                                         ((currentlyEnabled Ext_Zcmop) <&&> (do
-                                           (zicfiss_xSSE (← readReg cur_privilege))))))) && (v__1424 == (0x6281#16 : (BitVec 16)))) : Bool)
-                                  then (pure (C_SSPOPCHK ()))
-                                  else (pure (C_ILLEGAL v__1424)))))))))))
+                                  match (← (do
+                                    let v__1558 := head_exp_
+                                    if (((← (do
+                                           let nzimm_5_5_ : (BitVec 1) :=
+                                             (Sail.BitVec.extractLsb v__1558 12 12)
+                                           let nzimm_4_3_ : (BitVec 2) :=
+                                             (Sail.BitVec.extractLsb v__1558 4 3)
+                                           let nzimm_2_2_ : (BitVec 1) :=
+                                             (Sail.BitVec.extractLsb v__1558 5 5)
+                                           let nzimm_1_1_ : (BitVec 1) :=
+                                             (Sail.BitVec.extractLsb v__1558 2 2)
+                                           let nzimm_0_0_ : (BitVec 1) :=
+                                             (Sail.BitVec.extractLsb v__1558 6 6)
+                                           let nzimm :=
+                                             ((((nzimm_5_5_ +++ nzimm_4_3_) +++ nzimm_2_2_) +++ nzimm_1_1_) +++ nzimm_0_0_)
+                                           ((pure (nzimm != 0b000000#6)) <&&> (do
+                                             (currentlyEnabled Ext_Zca))))) && (((Sail.BitVec.extractLsb
+                                               v__1558 15 13) == (0b011#3 : (BitVec 3))) && (((Sail.BitVec.extractLsb
+                                                 v__1558 11 7) == (0b00010#5 : (BitVec 5))) && ((Sail.BitVec.extractLsb
+                                                 v__1558 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                    then
+                                      (let nzimm_5_5_ : (BitVec 1) :=
+                                        (Sail.BitVec.extractLsb v__1558 12 12)
+                                      let nzimm_4_3_ : (BitVec 2) :=
+                                        (Sail.BitVec.extractLsb v__1558 4 3)
+                                      let nzimm_2_2_ : (BitVec 1) :=
+                                        (Sail.BitVec.extractLsb v__1558 5 5)
+                                      let nzimm_1_1_ : (BitVec 1) :=
+                                        (Sail.BitVec.extractLsb v__1558 2 2)
+                                      let nzimm_0_0_ : (BitVec 1) :=
+                                        (Sail.BitVec.extractLsb v__1558 6 6)
+                                      (pure (some
+                                          (let nzimm :=
+                                            ((((nzimm_5_5_ +++ nzimm_4_3_) +++ nzimm_2_2_) +++ nzimm_1_1_) +++ nzimm_0_0_)
+                                          (C_ADDI16SP nzimm)))))
+                                    else
+                                    (do
+                                    if (((let mapping12_ : (BitVec 5) :=
+                                           (Sail.BitVec.extractLsb v__1558 11 7)
+                                         (encdec_reg_backwards_matches mapping12_)) && (((Sail.BitVec.extractLsb
+                                               v__1558 15 13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                               v__1558 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
+                                    then
+                                      (do
+                                        let mapping12_ : (BitVec 5) :=
+                                          (Sail.BitVec.extractLsb v__1558 11 7)
+                                        let imm_5_5_ : (BitVec 1) :=
+                                          (Sail.BitVec.extractLsb v__1558 12 12)
+                                        let imm_4_0_ : (BitVec 5) :=
+                                          (Sail.BitVec.extractLsb v__1558 6 2)
+                                        let rd ← do (encdec_reg_backwards mapping12_)
+                                        if ((← (do
+                                             let imm := (imm_5_5_ +++ imm_4_0_)
+                                             ((pure (bne rd sp)) <&&> (do
+                                               ((pure (imm != 0b000000#6)) <&&> (do
+                                                 (currentlyEnabled Ext_Zca))))))) : Bool)
+                                        then
+                                          (pure (some
+                                              (let imm := (imm_5_5_ +++ imm_4_0_)
+                                              (C_LUI (imm, rd)))))
+                                        else (pure none))
+                                    else (pure none)))) with
+                                  | .some result => (pure result)
+                                  | none =>
+                                    (do
+                                      match (← (do
+                                        let v__1554 := head_exp_
+                                        if (((let mapping13_ : (BitVec 3) :=
+                                               (Sail.BitVec.extractLsb v__1554 9 7)
+                                             (encdec_creg_backwards_matches mapping13_)) && (((Sail.BitVec.extractLsb
+                                                   v__1554 15 13) == (0b100#3 : (BitVec 3))) && (((Sail.BitVec.extractLsb
+                                                     v__1554 11 10) == (0b00#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                     v__1554 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                        then
+                                          (do
+                                            let shamt_5_5_ : (BitVec 1) :=
+                                              (Sail.BitVec.extractLsb v__1554 12 12)
+                                            let shamt_4_0_ : (BitVec 5) :=
+                                              (Sail.BitVec.extractLsb v__1554 6 2)
+                                            let mapping13_ : (BitVec 3) :=
+                                              (Sail.BitVec.extractLsb v__1554 9 7)
+                                            let rsd := (encdec_creg_backwards mapping13_)
+                                            if ((← (do
+                                                 let shamt := (shamt_5_5_ +++ shamt_4_0_)
+                                                 ((pure ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) <&&> (do
+                                                   (currentlyEnabled Ext_Zca))))) : Bool)
+                                            then
+                                              (pure (some
+                                                  (let shamt := (shamt_5_5_ +++ shamt_4_0_)
+                                                  (C_SRLI (shamt, rsd)))))
+                                            else (pure none))
+                                        else (pure none))) with
+                                      | .some result => (pure result)
+                                      | none =>
+                                        (do
+                                          match (← (do
+                                            let v__1550 := head_exp_
+                                            if (((let mapping14_ : (BitVec 3) :=
+                                                   (Sail.BitVec.extractLsb v__1550 9 7)
+                                                 (encdec_creg_backwards_matches mapping14_)) && (((Sail.BitVec.extractLsb
+                                                       v__1550 15 13) == (0b100#3 : (BitVec 3))) && (((Sail.BitVec.extractLsb
+                                                         v__1550 11 10) == (0b01#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                         v__1550 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                            then
+                                              (do
+                                                let shamt_5_5_ : (BitVec 1) :=
+                                                  (Sail.BitVec.extractLsb v__1550 12 12)
+                                                let shamt_4_0_ : (BitVec 5) :=
+                                                  (Sail.BitVec.extractLsb v__1550 6 2)
+                                                let mapping14_ : (BitVec 3) :=
+                                                  (Sail.BitVec.extractLsb v__1550 9 7)
+                                                let rsd := (encdec_creg_backwards mapping14_)
+                                                if ((← (do
+                                                     let shamt := (shamt_5_5_ +++ shamt_4_0_)
+                                                     ((pure ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) <&&> (do
+                                                       (currentlyEnabled Ext_Zca))))) : Bool)
+                                                then
+                                                  (pure (some
+                                                      (let shamt := (shamt_5_5_ +++ shamt_4_0_)
+                                                      (C_SRAI (shamt, rsd)))))
+                                                else (pure none))
+                                            else (pure none))) with
+                                          | .some result => (pure result)
+                                          | none =>
+                                            (do
+                                              match (← (do
+                                                let v__1546 := head_exp_
+                                                if (((let mapping15_ : (BitVec 3) :=
+                                                       (Sail.BitVec.extractLsb v__1546 9 7)
+                                                     (encdec_creg_backwards_matches mapping15_)) && (((Sail.BitVec.extractLsb
+                                                           v__1546 15 13) == (0b100#3 : (BitVec 3))) && (((Sail.BitVec.extractLsb
+                                                             v__1546 11 10) == (0b10#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                             v__1546 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                then
+                                                  (do
+                                                    let mapping15_ : (BitVec 3) :=
+                                                      (Sail.BitVec.extractLsb v__1546 9 7)
+                                                    let imm_5_5_ : (BitVec 1) :=
+                                                      (Sail.BitVec.extractLsb v__1546 12 12)
+                                                    let imm_4_0_ : (BitVec 5) :=
+                                                      (Sail.BitVec.extractLsb v__1546 6 2)
+                                                    let rsd := (encdec_creg_backwards mapping15_)
+                                                    if ((← (do
+                                                         let imm := (imm_5_5_ +++ imm_4_0_)
+                                                         (currentlyEnabled Ext_Zca))) : Bool)
+                                                    then
+                                                      (pure (some
+                                                          (let imm := (imm_5_5_ +++ imm_4_0_)
+                                                          (C_ANDI (imm, rsd)))))
+                                                    else (pure none))
+                                                else (pure none))) with
+                                              | .some result => (pure result)
+                                              | none =>
+                                                (do
+                                                  match (← (do
+                                                    let v__1540 := head_exp_
+                                                    if (((let mapping17_ : (BitVec 3) :=
+                                                           (Sail.BitVec.extractLsb v__1540 4 2)
+                                                         let mapping16_ : (BitVec 3) :=
+                                                           (Sail.BitVec.extractLsb v__1540 9 7)
+                                                         ((encdec_creg_backwards_matches mapping16_) && (encdec_creg_backwards_matches
+                                                             mapping17_))) && (((Sail.BitVec.extractLsb
+                                                               v__1540 15 10) == (0b100011#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                 v__1540 6 5) == (0b00#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                 v__1540 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                    then
+                                                      (do
+                                                        let mapping17_ : (BitVec 3) :=
+                                                          (Sail.BitVec.extractLsb v__1540 4 2)
+                                                        let mapping16_ : (BitVec 3) :=
+                                                          (Sail.BitVec.extractLsb v__1540 9 7)
+                                                        match ((encdec_creg_backwards mapping16_), (encdec_creg_backwards
+                                                          mapping17_)) with
+                                                        | (rsd, rs2) =>
+                                                          (do
+                                                            if ((← (currentlyEnabled Ext_Zca)) : Bool)
+                                                            then (pure (some (C_SUB (rsd, rs2))))
+                                                            else (pure none)))
+                                                    else (pure none))) with
+                                                  | .some result => (pure result)
+                                                  | none =>
+                                                    (do
+                                                      match (← (do
+                                                        let v__1534 := head_exp_
+                                                        if (((let mapping19_ : (BitVec 3) :=
+                                                               (Sail.BitVec.extractLsb v__1534 4 2)
+                                                             let mapping18_ : (BitVec 3) :=
+                                                               (Sail.BitVec.extractLsb v__1534 9 7)
+                                                             ((encdec_creg_backwards_matches
+                                                                 mapping18_) && (encdec_creg_backwards_matches
+                                                                 mapping19_))) && (((Sail.BitVec.extractLsb
+                                                                   v__1534 15 10) == (0b100011#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                     v__1534 6 5) == (0b01#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                     v__1534 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                        then
+                                                          (do
+                                                            let mapping19_ : (BitVec 3) :=
+                                                              (Sail.BitVec.extractLsb v__1534 4 2)
+                                                            let mapping18_ : (BitVec 3) :=
+                                                              (Sail.BitVec.extractLsb v__1534 9 7)
+                                                            match ((encdec_creg_backwards mapping18_), (encdec_creg_backwards
+                                                              mapping19_)) with
+                                                            | (rsd, rs2) =>
+                                                              (do
+                                                                if ((← (currentlyEnabled Ext_Zca)) : Bool)
+                                                                then
+                                                                  (pure (some (C_XOR (rsd, rs2))))
+                                                                else (pure none)))
+                                                        else (pure none))) with
+                                                      | .some result => (pure result)
+                                                      | none =>
+                                                        (do
+                                                          match (← (do
+                                                            let v__1528 := head_exp_
+                                                            if (((let mapping21_ : (BitVec 3) :=
+                                                                   (Sail.BitVec.extractLsb v__1528 4
+                                                                     2)
+                                                                 let mapping20_ : (BitVec 3) :=
+                                                                   (Sail.BitVec.extractLsb v__1528 9
+                                                                     7)
+                                                                 ((encdec_creg_backwards_matches
+                                                                     mapping20_) && (encdec_creg_backwards_matches
+                                                                     mapping21_))) && (((Sail.BitVec.extractLsb
+                                                                       v__1528 15 10) == (0b100011#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                         v__1528 6 5) == (0b10#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                         v__1528 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                            then
+                                                              (do
+                                                                let mapping21_ : (BitVec 3) :=
+                                                                  (Sail.BitVec.extractLsb v__1528 4
+                                                                    2)
+                                                                let mapping20_ : (BitVec 3) :=
+                                                                  (Sail.BitVec.extractLsb v__1528 9
+                                                                    7)
+                                                                match ((encdec_creg_backwards
+                                                                  mapping20_), (encdec_creg_backwards
+                                                                  mapping21_)) with
+                                                                | (rsd, rs2) =>
+                                                                  (do
+                                                                    if ((← (currentlyEnabled
+                                                                           Ext_Zca)) : Bool)
+                                                                    then
+                                                                      (pure (some (C_OR (rsd, rs2))))
+                                                                    else (pure none)))
+                                                            else (pure none))) with
+                                                          | .some result => (pure result)
+                                                          | none =>
+                                                            (do
+                                                              match (← (do
+                                                                let v__1522 := head_exp_
+                                                                if (((let mapping23_ : (BitVec 3) :=
+                                                                       (Sail.BitVec.extractLsb
+                                                                         v__1522 4 2)
+                                                                     let mapping22_ : (BitVec 3) :=
+                                                                       (Sail.BitVec.extractLsb
+                                                                         v__1522 9 7)
+                                                                     ((encdec_creg_backwards_matches
+                                                                         mapping22_) && (encdec_creg_backwards_matches
+                                                                         mapping23_))) && (((Sail.BitVec.extractLsb
+                                                                           v__1522 15 10) == (0b100011#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                             v__1522 6 5) == (0b11#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                             v__1522 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                                then
+                                                                  (do
+                                                                    let mapping23_ : (BitVec 3) :=
+                                                                      (Sail.BitVec.extractLsb
+                                                                        v__1522 4 2)
+                                                                    let mapping22_ : (BitVec 3) :=
+                                                                      (Sail.BitVec.extractLsb
+                                                                        v__1522 9 7)
+                                                                    match ((encdec_creg_backwards
+                                                                      mapping22_), (encdec_creg_backwards
+                                                                      mapping23_)) with
+                                                                    | (rsd, rs2) =>
+                                                                      (do
+                                                                        if ((← (currentlyEnabled
+                                                                               Ext_Zca)) : Bool)
+                                                                        then
+                                                                          (pure (some
+                                                                              (C_AND (rsd, rs2))))
+                                                                        else (pure none)))
+                                                                else (pure none))) with
+                                                              | .some result => (pure result)
+                                                              | none =>
+                                                                (do
+                                                                  match (← (do
+                                                                    let v__1516 := head_exp_
+                                                                    if (((let mapping25_ : (BitVec 3) :=
+                                                                           (Sail.BitVec.extractLsb
+                                                                             v__1516 4 2)
+                                                                         let mapping24_ : (BitVec 3) :=
+                                                                           (Sail.BitVec.extractLsb
+                                                                             v__1516 9 7)
+                                                                         ((encdec_creg_backwards_matches
+                                                                             mapping24_) && (encdec_creg_backwards_matches
+                                                                             mapping25_))) && (((Sail.BitVec.extractLsb
+                                                                               v__1516 15 10) == (0b100111#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                                 v__1516 6 5) == (0b00#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                                 v__1516 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                                    then
+                                                                      (do
+                                                                        let mapping25_ : (BitVec 3) :=
+                                                                          (Sail.BitVec.extractLsb
+                                                                            v__1516 4 2)
+                                                                        let mapping24_ : (BitVec 3) :=
+                                                                          (Sail.BitVec.extractLsb
+                                                                            v__1516 9 7)
+                                                                        match ((encdec_creg_backwards
+                                                                          mapping24_), (encdec_creg_backwards
+                                                                          mapping25_)) with
+                                                                        | (rsd, rs2) =>
+                                                                          (do
+                                                                            if ((←((pure (xlen == 64)) <&&> (do
+                                                                                 (currentlyEnabled
+                                                                                   Ext_Zca)))) : Bool)
+                                                                            then
+                                                                              (pure (some
+                                                                                  (C_SUBW (rsd, rs2))))
+                                                                            else (pure none)))
+                                                                    else (pure none))) with
+                                                                  | .some result => (pure result)
+                                                                  | none =>
+                                                                    (do
+                                                                      match (← (do
+                                                                        let v__1510 := head_exp_
+                                                                        if (((let mapping27_ : (BitVec 3) :=
+                                                                               (Sail.BitVec.extractLsb
+                                                                                 v__1510 4 2)
+                                                                             let mapping26_ : (BitVec 3) :=
+                                                                               (Sail.BitVec.extractLsb
+                                                                                 v__1510 9 7)
+                                                                             ((encdec_creg_backwards_matches
+                                                                                 mapping26_) && (encdec_creg_backwards_matches
+                                                                                 mapping27_))) && (((Sail.BitVec.extractLsb
+                                                                                   v__1510 15 10) == (0b100111#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                                     v__1510 6 5) == (0b01#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                                     v__1510 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                                        then
+                                                                          (do
+                                                                            let mapping27_ : (BitVec 3) :=
+                                                                              (Sail.BitVec.extractLsb
+                                                                                v__1510 4 2)
+                                                                            let mapping26_ : (BitVec 3) :=
+                                                                              (Sail.BitVec.extractLsb
+                                                                                v__1510 9 7)
+                                                                            match ((encdec_creg_backwards
+                                                                              mapping26_), (encdec_creg_backwards
+                                                                              mapping27_)) with
+                                                                            | (rsd, rs2) =>
+                                                                              (do
+                                                                                if ((←((pure (xlen == 64)) <&&> (do
+                                                                                     (currentlyEnabled
+                                                                                       Ext_Zca)))) : Bool)
+                                                                                then
+                                                                                  (pure (some
+                                                                                      (C_ADDW
+                                                                                        (rsd, rs2))))
+                                                                                else (pure none)))
+                                                                        else (pure none))) with
+                                                                      | .some result =>
+                                                                        (pure result)
+                                                                      | none =>
+                                                                        (do
+                                                                          match (← (do
+                                                                            let v__1504 := head_exp_
+                                                                            if (((← (do
+                                                                                   let imm_9_9_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1504 8 8)
+                                                                                   let imm_8_7_ : (BitVec 2) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1504 10 9)
+                                                                                   let imm_6_6_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1504 6 6)
+                                                                                   let imm_5_5_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1504 7 7)
+                                                                                   let imm_4_4_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1504 2 2)
+                                                                                   let imm_3_3_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1504 11 11)
+                                                                                   let imm_2_0_ : (BitVec 3) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1504 5 3)
+                                                                                   let imm_10_10_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1504 12 12)
+                                                                                   let imm :=
+                                                                                     (((((((imm_10_10_ +++ imm_9_9_) +++ imm_8_7_) +++ imm_6_6_) +++ imm_5_5_) +++ imm_4_4_) +++ imm_3_3_) +++ imm_2_0_)
+                                                                                   (currentlyEnabled
+                                                                                     Ext_Zca))) && (((Sail.BitVec.extractLsb
+                                                                                       v__1504 15 13) == (0b101#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                       v__1504 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
+                                                                            then
+                                                                              (let imm_9_9_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1504 8 8)
+                                                                              let imm_8_7_ : (BitVec 2) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1504 10 9)
+                                                                              let imm_6_6_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1504 6 6)
+                                                                              let imm_5_5_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1504 7 7)
+                                                                              let imm_4_4_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1504 2 2)
+                                                                              let imm_3_3_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1504 11 11)
+                                                                              let imm_2_0_ : (BitVec 3) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1504 5 3)
+                                                                              let imm_10_10_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1504 12 12)
+                                                                              (pure (some
+                                                                                  (let imm :=
+                                                                                    (((((((imm_10_10_ +++ imm_9_9_) +++ imm_8_7_) +++ imm_6_6_) +++ imm_5_5_) +++ imm_4_4_) +++ imm_3_3_) +++ imm_2_0_)
+                                                                                  (C_J imm)))))
+                                                                            else
+                                                                            (do
+                                                                            if (((let mapping28_ : (BitVec 3) :=
+                                                                                   (Sail.BitVec.extractLsb
+                                                                                     v__1504 9 7)
+                                                                                 (encdec_creg_backwards_matches
+                                                                                   mapping28_)) && (((Sail.BitVec.extractLsb
+                                                                                       v__1504 15 13) == (0b110#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                       v__1504 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
+                                                                            then
+                                                                              (do
+                                                                                let mapping28_ : (BitVec 3) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1504 9 7)
+                                                                                let imm_7_7_ : (BitVec 1) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1504 12 12)
+                                                                                let imm_6_5_ : (BitVec 2) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1504 6 5)
+                                                                                let imm_4_4_ : (BitVec 1) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1504 2 2)
+                                                                                let imm_3_2_ : (BitVec 2) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1504 11 10)
+                                                                                let imm_1_0_ : (BitVec 2) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1504 4 3)
+                                                                                let rs :=
+                                                                                  (encdec_creg_backwards
+                                                                                    mapping28_)
+                                                                                if ((← (do
+                                                                                     let imm :=
+                                                                                       ((((imm_7_7_ +++ imm_6_5_) +++ imm_4_4_) +++ imm_3_2_) +++ imm_1_0_)
+                                                                                     (currentlyEnabled
+                                                                                       Ext_Zca))) : Bool)
+                                                                                then
+                                                                                  (pure (some
+                                                                                      (let imm :=
+                                                                                        ((((imm_7_7_ +++ imm_6_5_) +++ imm_4_4_) +++ imm_3_2_) +++ imm_1_0_)
+                                                                                      (C_BEQZ
+                                                                                        (imm, rs)))))
+                                                                                else (pure none))
+                                                                            else (pure none)))) with
+                                                                          | .some result =>
+                                                                            (pure result)
+                                                                          | none =>
+                                                                            (do
+                                                                              match (← (do
+                                                                                let v__1501 :=
+                                                                                  head_exp_
+                                                                                if (((let mapping29_ : (BitVec 3) :=
+                                                                                       (Sail.BitVec.extractLsb
+                                                                                         v__1501 9 7)
+                                                                                     (encdec_creg_backwards_matches
+                                                                                       mapping29_)) && (((Sail.BitVec.extractLsb
+                                                                                           v__1501
+                                                                                           15 13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                           v__1501 1
+                                                                                           0) == (0b01#2 : (BitVec 2))))) : Bool)
+                                                                                then
+                                                                                  (do
+                                                                                    let mapping29_ : (BitVec 3) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1501 9 7)
+                                                                                    let imm_7_7_ : (BitVec 1) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1501 12
+                                                                                        12)
+                                                                                    let imm_6_5_ : (BitVec 2) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1501 6 5)
+                                                                                    let imm_4_4_ : (BitVec 1) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1501 2 2)
+                                                                                    let imm_3_2_ : (BitVec 2) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1501 11
+                                                                                        10)
+                                                                                    let imm_1_0_ : (BitVec 2) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1501 4 3)
+                                                                                    let rs :=
+                                                                                      (encdec_creg_backwards
+                                                                                        mapping29_)
+                                                                                    if ((← (do
+                                                                                         let imm :=
+                                                                                           ((((imm_7_7_ +++ imm_6_5_) +++ imm_4_4_) +++ imm_3_2_) +++ imm_1_0_)
+                                                                                         (currentlyEnabled
+                                                                                           Ext_Zca))) : Bool)
+                                                                                    then
+                                                                                      (pure (some
+                                                                                          (let imm :=
+                                                                                            ((((imm_7_7_ +++ imm_6_5_) +++ imm_4_4_) +++ imm_3_2_) +++ imm_1_0_)
+                                                                                          (C_BNEZ
+                                                                                            (imm, rs)))))
+                                                                                    else (pure none))
+                                                                                else (pure none))) with
+                                                                              | .some result =>
+                                                                                (pure result)
+                                                                              | none =>
+                                                                                (do
+                                                                                  match (← (do
+                                                                                    let v__1498 :=
+                                                                                      head_exp_
+                                                                                    if (((let mapping30_ : (BitVec 5) :=
+                                                                                           (Sail.BitVec.extractLsb
+                                                                                             v__1498
+                                                                                             11 7)
+                                                                                         (encdec_reg_backwards_matches
+                                                                                           mapping30_)) && (((Sail.BitVec.extractLsb
+                                                                                               v__1498
+                                                                                               15 13) == (0b000#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                               v__1498
+                                                                                               1 0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                    then
+                                                                                      (do
+                                                                                        let shamt_5_5_ : (BitVec 1) :=
+                                                                                          (Sail.BitVec.extractLsb
+                                                                                            v__1498
+                                                                                            12 12)
+                                                                                        let shamt_4_0_ : (BitVec 5) :=
+                                                                                          (Sail.BitVec.extractLsb
+                                                                                            v__1498
+                                                                                            6 2)
+                                                                                        let mapping30_ : (BitVec 5) :=
+                                                                                          (Sail.BitVec.extractLsb
+                                                                                            v__1498
+                                                                                            11 7)
+                                                                                        let rsd ← do
+                                                                                          (encdec_reg_backwards
+                                                                                            mapping30_)
+                                                                                        if ((← (do
+                                                                                             let shamt :=
+                                                                                               (shamt_5_5_ +++ shamt_4_0_)
+                                                                                             ((pure ((xlen == 64) || ((BitVec.access
+                                                                                                     shamt
+                                                                                                     5) == 0#1))) <&&> (do
+                                                                                               (currentlyEnabled
+                                                                                                 Ext_Zca))))) : Bool)
+                                                                                        then
+                                                                                          (pure (some
+                                                                                              (let shamt :=
+                                                                                                (shamt_5_5_ +++ shamt_4_0_)
+                                                                                              (C_SLLI
+                                                                                                (shamt, rsd)))))
+                                                                                        else
+                                                                                          (pure none))
+                                                                                    else (pure none))) with
+                                                                                  | .some result =>
+                                                                                    (pure result)
+                                                                                  | none =>
+                                                                                    (do
+                                                                                      match (← (do
+                                                                                        let v__1495 :=
+                                                                                          head_exp_
+                                                                                        if (((let mapping31_ : (BitVec 5) :=
+                                                                                               (Sail.BitVec.extractLsb
+                                                                                                 v__1495
+                                                                                                 11
+                                                                                                 7)
+                                                                                             (encdec_reg_backwards_matches
+                                                                                               mapping31_)) && (((Sail.BitVec.extractLsb
+                                                                                                   v__1495
+                                                                                                   15
+                                                                                                   13) == (0b010#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                   v__1495
+                                                                                                   1
+                                                                                                   0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                        then
+                                                                                          (do
+                                                                                            let uimm_5_4_ : (BitVec 2) :=
+                                                                                              (Sail.BitVec.extractLsb
+                                                                                                v__1495
+                                                                                                3 2)
+                                                                                            let uimm_3_3_ : (BitVec 1) :=
+                                                                                              (Sail.BitVec.extractLsb
+                                                                                                v__1495
+                                                                                                12
+                                                                                                12)
+                                                                                            let uimm_2_0_ : (BitVec 3) :=
+                                                                                              (Sail.BitVec.extractLsb
+                                                                                                v__1495
+                                                                                                6 4)
+                                                                                            let mapping31_ : (BitVec 5) :=
+                                                                                              (Sail.BitVec.extractLsb
+                                                                                                v__1495
+                                                                                                11 7)
+                                                                                            let rd ← do
+                                                                                              (encdec_reg_backwards
+                                                                                                mapping31_)
+                                                                                            if ((← (do
+                                                                                                 let uimm :=
+                                                                                                   ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
+                                                                                                 ((pure (bne
+                                                                                                     rd
+                                                                                                     zreg)) <&&> (do
+                                                                                                   (currentlyEnabled
+                                                                                                     Ext_Zca))))) : Bool)
+                                                                                            then
+                                                                                              (pure (some
+                                                                                                  (let uimm :=
+                                                                                                    ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
+                                                                                                  (C_LWSP
+                                                                                                    (uimm, rd)))))
+                                                                                            else
+                                                                                              (pure none))
+                                                                                        else
+                                                                                          (pure none))) with
+                                                                                      | .some result =>
+                                                                                        (pure result)
+                                                                                      | none =>
+                                                                                        (do
+                                                                                          match (← (do
+                                                                                            let v__1492 :=
+                                                                                              head_exp_
+                                                                                            if (((let mapping32_ : (BitVec 5) :=
+                                                                                                   (Sail.BitVec.extractLsb
+                                                                                                     v__1492
+                                                                                                     11
+                                                                                                     7)
+                                                                                                 (encdec_reg_backwards_matches
+                                                                                                   mapping32_)) && (((Sail.BitVec.extractLsb
+                                                                                                       v__1492
+                                                                                                       15
+                                                                                                       13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                       v__1492
+                                                                                                       1
+                                                                                                       0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                            then
+                                                                                              (do
+                                                                                                let uimm_5_3_ : (BitVec 3) :=
+                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                    v__1492
+                                                                                                    4
+                                                                                                    2)
+                                                                                                let uimm_2_2_ : (BitVec 1) :=
+                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                    v__1492
+                                                                                                    12
+                                                                                                    12)
+                                                                                                let uimm_1_0_ : (BitVec 2) :=
+                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                    v__1492
+                                                                                                    6
+                                                                                                    5)
+                                                                                                let mapping32_ : (BitVec 5) :=
+                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                    v__1492
+                                                                                                    11
+                                                                                                    7)
+                                                                                                let rd ← do
+                                                                                                  (encdec_reg_backwards
+                                                                                                    mapping32_)
+                                                                                                if ((← (do
+                                                                                                     let uimm :=
+                                                                                                       ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
+                                                                                                     ((pure (bne
+                                                                                                         rd
+                                                                                                         zreg)) <&&> (do
+                                                                                                       ((pure (xlen == 64)) <&&> (do
+                                                                                                         (currentlyEnabled
+                                                                                                           Ext_Zca))))))) : Bool)
+                                                                                                then
+                                                                                                  (pure (some
+                                                                                                      (let uimm :=
+                                                                                                        ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
+                                                                                                      (C_LDSP
+                                                                                                        (uimm, rd)))))
+                                                                                                else
+                                                                                                  (pure none))
+                                                                                            else
+                                                                                              (pure none))) with
+                                                                                          | .some result =>
+                                                                                            (pure result)
+                                                                                          | none =>
+                                                                                            (do
+                                                                                              match (← (do
+                                                                                                let v__1489 :=
+                                                                                                  head_exp_
+                                                                                                if (((let mapping33_ : (BitVec 5) :=
+                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                         v__1489
+                                                                                                         6
+                                                                                                         2)
+                                                                                                     (encdec_reg_backwards_matches
+                                                                                                       mapping33_)) && (((Sail.BitVec.extractLsb
+                                                                                                           v__1489
+                                                                                                           15
+                                                                                                           13) == (0b110#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                           v__1489
+                                                                                                           1
+                                                                                                           0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                then
+                                                                                                  (do
+                                                                                                    let uimm_5_4_ : (BitVec 2) :=
+                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                        v__1489
+                                                                                                        8
+                                                                                                        7)
+                                                                                                    let uimm_3_0_ : (BitVec 4) :=
+                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                        v__1489
+                                                                                                        12
+                                                                                                        9)
+                                                                                                    let mapping33_ : (BitVec 5) :=
+                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                        v__1489
+                                                                                                        6
+                                                                                                        2)
+                                                                                                    let rs2 ← do
+                                                                                                      (encdec_reg_backwards
+                                                                                                        mapping33_)
+                                                                                                    if ((← (do
+                                                                                                         let uimm :=
+                                                                                                           (uimm_5_4_ +++ uimm_3_0_)
+                                                                                                         (currentlyEnabled
+                                                                                                           Ext_Zca))) : Bool)
+                                                                                                    then
+                                                                                                      (pure (some
+                                                                                                          (let uimm :=
+                                                                                                            (uimm_5_4_ +++ uimm_3_0_)
+                                                                                                          (C_SWSP
+                                                                                                            (uimm, rs2)))))
+                                                                                                    else
+                                                                                                      (pure none))
+                                                                                                else
+                                                                                                  (pure none))) with
+                                                                                              | .some result =>
+                                                                                                (pure result)
+                                                                                              | none =>
+                                                                                                (do
+                                                                                                  match (← (do
+                                                                                                    let v__1486 :=
+                                                                                                      head_exp_
+                                                                                                    if (((let mapping34_ : (BitVec 5) :=
+                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                             v__1486
+                                                                                                             6
+                                                                                                             2)
+                                                                                                         (encdec_reg_backwards_matches
+                                                                                                           mapping34_)) && (((Sail.BitVec.extractLsb
+                                                                                                               v__1486
+                                                                                                               15
+                                                                                                               13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                               v__1486
+                                                                                                               1
+                                                                                                               0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                    then
+                                                                                                      (do
+                                                                                                        let uimm_5_3_ : (BitVec 3) :=
+                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                            v__1486
+                                                                                                            9
+                                                                                                            7)
+                                                                                                        let uimm_2_0_ : (BitVec 3) :=
+                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                            v__1486
+                                                                                                            12
+                                                                                                            10)
+                                                                                                        let mapping34_ : (BitVec 5) :=
+                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                            v__1486
+                                                                                                            6
+                                                                                                            2)
+                                                                                                        let rs2 ← do
+                                                                                                          (encdec_reg_backwards
+                                                                                                            mapping34_)
+                                                                                                        if ((← (do
+                                                                                                             let uimm :=
+                                                                                                               (uimm_5_3_ +++ uimm_2_0_)
+                                                                                                             ((pure (xlen == 64)) <&&> (do
+                                                                                                               (currentlyEnabled
+                                                                                                                 Ext_Zca))))) : Bool)
+                                                                                                        then
+                                                                                                          (pure (some
+                                                                                                              (let uimm :=
+                                                                                                                (uimm_5_3_ +++ uimm_2_0_)
+                                                                                                              (C_SDSP
+                                                                                                                (uimm, rs2)))))
+                                                                                                        else
+                                                                                                          (pure none))
+                                                                                                    else
+                                                                                                      (pure none))) with
+                                                                                                  | .some result =>
+                                                                                                    (pure result)
+                                                                                                  | none =>
+                                                                                                    (do
+                                                                                                      match (← (do
+                                                                                                        let v__1481 :=
+                                                                                                          head_exp_
+                                                                                                        if (((let mapping35_ : (BitVec 5) :=
+                                                                                                               (Sail.BitVec.extractLsb
+                                                                                                                 v__1481
+                                                                                                                 11
+                                                                                                                 7)
+                                                                                                             (encdec_reg_backwards_matches
+                                                                                                               mapping35_)) && (((Sail.BitVec.extractLsb
+                                                                                                                   v__1481
+                                                                                                                   15
+                                                                                                                   12) == (0x8#4 : (BitVec 4))) && ((Sail.BitVec.extractLsb
+                                                                                                                   v__1481
+                                                                                                                   6
+                                                                                                                   0) == (0b0000010#7 : (BitVec 7))))) : Bool)
+                                                                                                        then
+                                                                                                          (do
+                                                                                                            let mapping35_ : (BitVec 5) :=
+                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                v__1481
+                                                                                                                11
+                                                                                                                7)
+                                                                                                            let rs1 ← do
+                                                                                                              (encdec_reg_backwards
+                                                                                                                mapping35_)
+                                                                                                            if ((←((pure (bne
+                                                                                                                   rs1
+                                                                                                                   zreg)) <&&> (do
+                                                                                                                 (currentlyEnabled
+                                                                                                                   Ext_Zca)))) : Bool)
+                                                                                                            then
+                                                                                                              (pure (some
+                                                                                                                  (C_JR
+                                                                                                                    rs1)))
+                                                                                                            else
+                                                                                                              (pure none))
+                                                                                                        else
+                                                                                                          (pure none))) with
+                                                                                                      | .some result =>
+                                                                                                        (pure result)
+                                                                                                      | none =>
+                                                                                                        (do
+                                                                                                          match (← (do
+                                                                                                            let v__1476 :=
+                                                                                                              head_exp_
+                                                                                                            if (((let mapping36_ : (BitVec 5) :=
+                                                                                                                   (Sail.BitVec.extractLsb
+                                                                                                                     v__1476
+                                                                                                                     11
+                                                                                                                     7)
+                                                                                                                 (encdec_reg_backwards_matches
+                                                                                                                   mapping36_)) && (((Sail.BitVec.extractLsb
+                                                                                                                       v__1476
+                                                                                                                       15
+                                                                                                                       12) == (0x9#4 : (BitVec 4))) && ((Sail.BitVec.extractLsb
+                                                                                                                       v__1476
+                                                                                                                       6
+                                                                                                                       0) == (0b0000010#7 : (BitVec 7))))) : Bool)
+                                                                                                            then
+                                                                                                              (do
+                                                                                                                let mapping36_ : (BitVec 5) :=
+                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                    v__1476
+                                                                                                                    11
+                                                                                                                    7)
+                                                                                                                let rs1 ← do
+                                                                                                                  (encdec_reg_backwards
+                                                                                                                    mapping36_)
+                                                                                                                if ((←((pure (bne
+                                                                                                                       rs1
+                                                                                                                       zreg)) <&&> (do
+                                                                                                                     (currentlyEnabled
+                                                                                                                       Ext_Zca)))) : Bool)
+                                                                                                                then
+                                                                                                                  (pure (some
+                                                                                                                      (C_JALR
+                                                                                                                        rs1)))
+                                                                                                                else
+                                                                                                                  (pure none))
+                                                                                                            else
+                                                                                                              (pure none))) with
+                                                                                                          | .some result =>
+                                                                                                            (pure result)
+                                                                                                          | none =>
+                                                                                                            (do
+                                                                                                              match (← (do
+                                                                                                                let v__1472 :=
+                                                                                                                  head_exp_
+                                                                                                                if (((let mapping38_ : (BitVec 5) :=
+                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                         v__1472
+                                                                                                                         6
+                                                                                                                         2)
+                                                                                                                     let mapping37_ : (BitVec 5) :=
+                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                         v__1472
+                                                                                                                         11
+                                                                                                                         7)
+                                                                                                                     ((encdec_reg_backwards_matches
+                                                                                                                         mapping37_) && (encdec_reg_backwards_matches
+                                                                                                                         mapping38_))) && (((Sail.BitVec.extractLsb
+                                                                                                                           v__1472
+                                                                                                                           15
+                                                                                                                           12) == (0x8#4 : (BitVec 4))) && ((Sail.BitVec.extractLsb
+                                                                                                                           v__1472
+                                                                                                                           1
+                                                                                                                           0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                then
+                                                                                                                  (do
+                                                                                                                    let mapping38_ : (BitVec 5) :=
+                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                        v__1472
+                                                                                                                        6
+                                                                                                                        2)
+                                                                                                                    let mapping37_ : (BitVec 5) :=
+                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                        v__1472
+                                                                                                                        11
+                                                                                                                        7)
+                                                                                                                    match ((← (encdec_reg_backwards
+                                                                                                                        mapping37_)), (← (encdec_reg_backwards
+                                                                                                                        mapping38_))) with
+                                                                                                                    | (rd, rs2) =>
+                                                                                                                      (do
+                                                                                                                        if ((←((pure (bne
+                                                                                                                               rs2
+                                                                                                                               zreg)) <&&> (do
+                                                                                                                             (currentlyEnabled
+                                                                                                                               Ext_Zca)))) : Bool)
+                                                                                                                        then
+                                                                                                                          (pure (some
+                                                                                                                              (C_MV
+                                                                                                                                (rd, rs2))))
+                                                                                                                        else
+                                                                                                                          (pure none)))
+                                                                                                                else
+                                                                                                                  (pure none))) with
+                                                                                                              | .some result =>
+                                                                                                                (pure result)
+                                                                                                              | none =>
+                                                                                                                (do
+                                                                                                                  match (← (do
+                                                                                                                    let v__1464 :=
+                                                                                                                      head_exp_
+                                                                                                                    if (((← (currentlyEnabled
+                                                                                                                             Ext_Zca)) && (v__1464 == (0x9002#16 : (BitVec 16)))) : Bool)
+                                                                                                                    then
+                                                                                                                      (pure (some
+                                                                                                                          (C_EBREAK
+                                                                                                                            ())))
+                                                                                                                    else
+                                                                                                                    (do
+                                                                                                                    if (((let mapping40_ : (BitVec 5) :=
+                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                             v__1464
+                                                                                                                             6
+                                                                                                                             2)
+                                                                                                                         let mapping39_ : (BitVec 5) :=
+                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                             v__1464
+                                                                                                                             11
+                                                                                                                             7)
+                                                                                                                         ((encdec_reg_backwards_matches
+                                                                                                                             mapping39_) && (encdec_reg_backwards_matches
+                                                                                                                             mapping40_))) && (((Sail.BitVec.extractLsb
+                                                                                                                               v__1464
+                                                                                                                               15
+                                                                                                                               12) == (0x9#4 : (BitVec 4))) && ((Sail.BitVec.extractLsb
+                                                                                                                               v__1464
+                                                                                                                               1
+                                                                                                                               0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                    then
+                                                                                                                      (do
+                                                                                                                        let mapping40_ : (BitVec 5) :=
+                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                            v__1464
+                                                                                                                            6
+                                                                                                                            2)
+                                                                                                                        let mapping39_ : (BitVec 5) :=
+                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                            v__1464
+                                                                                                                            11
+                                                                                                                            7)
+                                                                                                                        match ((← (encdec_reg_backwards
+                                                                                                                            mapping39_)), (← (encdec_reg_backwards
+                                                                                                                            mapping40_))) with
+                                                                                                                        | (rsd, rs2) =>
+                                                                                                                          (do
+                                                                                                                            if ((←((pure (bne
+                                                                                                                                   rs2
+                                                                                                                                   zreg)) <&&> (do
+                                                                                                                                 (currentlyEnabled
+                                                                                                                                   Ext_Zca)))) : Bool)
+                                                                                                                            then
+                                                                                                                              (pure (some
+                                                                                                                                  (C_ADD
+                                                                                                                                    (rsd, rs2))))
+                                                                                                                            else
+                                                                                                                              (pure none)))
+                                                                                                                    else
+                                                                                                                      (pure none)))) with
+                                                                                                                  | .some result =>
+                                                                                                                    (pure result)
+                                                                                                                  | none =>
+                                                                                                                    (do
+                                                                                                                      match (← (do
+                                                                                                                        let v__1461 :=
+                                                                                                                          head_exp_
+                                                                                                                        if (((let mapping41_ : (BitVec 5) :=
+                                                                                                                               (Sail.BitVec.extractLsb
+                                                                                                                                 v__1461
+                                                                                                                                 11
+                                                                                                                                 7)
+                                                                                                                             (encdec_freg_backwards_matches
+                                                                                                                               mapping41_)) && (((Sail.BitVec.extractLsb
+                                                                                                                                   v__1461
+                                                                                                                                   15
+                                                                                                                                   13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                   v__1461
+                                                                                                                                   1
+                                                                                                                                   0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                        then
+                                                                                                                          (do
+                                                                                                                            let uimm_5_4_ : (BitVec 2) :=
+                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                v__1461
+                                                                                                                                3
+                                                                                                                                2)
+                                                                                                                            let uimm_3_3_ : (BitVec 1) :=
+                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                v__1461
+                                                                                                                                12
+                                                                                                                                12)
+                                                                                                                            let uimm_2_0_ : (BitVec 3) :=
+                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                v__1461
+                                                                                                                                6
+                                                                                                                                4)
+                                                                                                                            let mapping41_ : (BitVec 5) :=
+                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                v__1461
+                                                                                                                                11
+                                                                                                                                7)
+                                                                                                                            let rd :=
+                                                                                                                              (encdec_freg_backwards
+                                                                                                                                mapping41_)
+                                                                                                                            if ((← (do
+                                                                                                                                 let uimm :=
+                                                                                                                                   ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
+                                                                                                                                 (currentlyEnabled
+                                                                                                                                   Ext_Zcf))) : Bool)
+                                                                                                                            then
+                                                                                                                              (pure (some
+                                                                                                                                  (let uimm :=
+                                                                                                                                    ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
+                                                                                                                                  (C_FLWSP
+                                                                                                                                    (uimm, rd)))))
+                                                                                                                            else
+                                                                                                                              (pure none))
+                                                                                                                        else
+                                                                                                                          (pure none))) with
+                                                                                                                      | .some result =>
+                                                                                                                        (pure result)
+                                                                                                                      | none =>
+                                                                                                                        (do
+                                                                                                                          match (← (do
+                                                                                                                            let v__1458 :=
+                                                                                                                              head_exp_
+                                                                                                                            if (((let mapping42_ : (BitVec 5) :=
+                                                                                                                                   (Sail.BitVec.extractLsb
+                                                                                                                                     v__1458
+                                                                                                                                     6
+                                                                                                                                     2)
+                                                                                                                                 (encdec_freg_backwards_matches
+                                                                                                                                   mapping42_)) && (((Sail.BitVec.extractLsb
+                                                                                                                                       v__1458
+                                                                                                                                       15
+                                                                                                                                       13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                       v__1458
+                                                                                                                                       1
+                                                                                                                                       0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                            then
+                                                                                                                              (do
+                                                                                                                                let uimm_5_4_ : (BitVec 2) :=
+                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                    v__1458
+                                                                                                                                    8
+                                                                                                                                    7)
+                                                                                                                                let uimm_3_0_ : (BitVec 4) :=
+                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                    v__1458
+                                                                                                                                    12
+                                                                                                                                    9)
+                                                                                                                                let mapping42_ : (BitVec 5) :=
+                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                    v__1458
+                                                                                                                                    6
+                                                                                                                                    2)
+                                                                                                                                let rs2 :=
+                                                                                                                                  (encdec_freg_backwards
+                                                                                                                                    mapping42_)
+                                                                                                                                if ((← (do
+                                                                                                                                     let uimm :=
+                                                                                                                                       (uimm_5_4_ +++ uimm_3_0_)
+                                                                                                                                     (currentlyEnabled
+                                                                                                                                       Ext_Zcf))) : Bool)
+                                                                                                                                then
+                                                                                                                                  (pure (some
+                                                                                                                                      (let uimm :=
+                                                                                                                                        (uimm_5_4_ +++ uimm_3_0_)
+                                                                                                                                      (C_FSWSP
+                                                                                                                                        (uimm, rs2)))))
+                                                                                                                                else
+                                                                                                                                  (pure none))
+                                                                                                                            else
+                                                                                                                              (pure none))) with
+                                                                                                                          | .some result =>
+                                                                                                                            (pure result)
+                                                                                                                          | none =>
+                                                                                                                            (do
+                                                                                                                              match (← (do
+                                                                                                                                let v__1455 :=
+                                                                                                                                  head_exp_
+                                                                                                                                if (((let mapping44_ : (BitVec 3) :=
+                                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                                         v__1455
+                                                                                                                                         4
+                                                                                                                                         2)
+                                                                                                                                     let mapping43_ : (BitVec 3) :=
+                                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                                         v__1455
+                                                                                                                                         9
+                                                                                                                                         7)
+                                                                                                                                     ((encdec_creg_backwards_matches
+                                                                                                                                         mapping43_) && (encdec_cfreg_backwards_matches
+                                                                                                                                         mapping44_))) && (((Sail.BitVec.extractLsb
+                                                                                                                                           v__1455
+                                                                                                                                           15
+                                                                                                                                           13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                           v__1455
+                                                                                                                                           1
+                                                                                                                                           0) == (0b00#2 : (BitVec 2))))) : Bool)
+                                                                                                                                then
+                                                                                                                                  (do
+                                                                                                                                    let uimm_4_4_ : (BitVec 1) :=
+                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                        v__1455
+                                                                                                                                        5
+                                                                                                                                        5)
+                                                                                                                                    let uimm_3_1_ : (BitVec 3) :=
+                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                        v__1455
+                                                                                                                                        12
+                                                                                                                                        10)
+                                                                                                                                    let uimm_0_0_ : (BitVec 1) :=
+                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                        v__1455
+                                                                                                                                        6
+                                                                                                                                        6)
+                                                                                                                                    let mapping44_ : (BitVec 3) :=
+                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                        v__1455
+                                                                                                                                        4
+                                                                                                                                        2)
+                                                                                                                                    let mapping43_ : (BitVec 3) :=
+                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                        v__1455
+                                                                                                                                        9
+                                                                                                                                        7)
+                                                                                                                                    match ((encdec_creg_backwards
+                                                                                                                                      mapping43_), (encdec_cfreg_backwards
+                                                                                                                                      mapping44_)) with
+                                                                                                                                    | (rs1, rd) =>
+                                                                                                                                      (do
+                                                                                                                                        if ((← (do
+                                                                                                                                             let uimm :=
+                                                                                                                                               ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                                                                                                                                             (currentlyEnabled
+                                                                                                                                               Ext_Zcf))) : Bool)
+                                                                                                                                        then
+                                                                                                                                          (pure (some
+                                                                                                                                              (let uimm :=
+                                                                                                                                                ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                                                                                                                                              (C_FLW
+                                                                                                                                                (uimm, rs1, rd)))))
+                                                                                                                                        else
+                                                                                                                                          (pure none)))
+                                                                                                                                else
+                                                                                                                                  (pure none))) with
+                                                                                                                              | .some result =>
+                                                                                                                                (pure result)
+                                                                                                                              | none =>
+                                                                                                                                (do
+                                                                                                                                  match (← (do
+                                                                                                                                    let v__1452 :=
+                                                                                                                                      head_exp_
+                                                                                                                                    if (((let mapping46_ : (BitVec 3) :=
+                                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                                             v__1452
+                                                                                                                                             4
+                                                                                                                                             2)
+                                                                                                                                         let mapping45_ : (BitVec 3) :=
+                                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                                             v__1452
+                                                                                                                                             9
+                                                                                                                                             7)
+                                                                                                                                         ((encdec_creg_backwards_matches
+                                                                                                                                             mapping45_) && (encdec_cfreg_backwards_matches
+                                                                                                                                             mapping46_))) && (((Sail.BitVec.extractLsb
+                                                                                                                                               v__1452
+                                                                                                                                               15
+                                                                                                                                               13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                               v__1452
+                                                                                                                                               1
+                                                                                                                                               0) == (0b00#2 : (BitVec 2))))) : Bool)
+                                                                                                                                    then
+                                                                                                                                      (do
+                                                                                                                                        let uimm_4_4_ : (BitVec 1) :=
+                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                            v__1452
+                                                                                                                                            5
+                                                                                                                                            5)
+                                                                                                                                        let uimm_3_1_ : (BitVec 3) :=
+                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                            v__1452
+                                                                                                                                            12
+                                                                                                                                            10)
+                                                                                                                                        let uimm_0_0_ : (BitVec 1) :=
+                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                            v__1452
+                                                                                                                                            6
+                                                                                                                                            6)
+                                                                                                                                        let mapping46_ : (BitVec 3) :=
+                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                            v__1452
+                                                                                                                                            4
+                                                                                                                                            2)
+                                                                                                                                        let mapping45_ : (BitVec 3) :=
+                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                            v__1452
+                                                                                                                                            9
+                                                                                                                                            7)
+                                                                                                                                        match ((encdec_creg_backwards
+                                                                                                                                          mapping45_), (encdec_cfreg_backwards
+                                                                                                                                          mapping46_)) with
+                                                                                                                                        | (rs1, rs2) =>
+                                                                                                                                          (do
+                                                                                                                                            if ((← (do
+                                                                                                                                                 let uimm :=
+                                                                                                                                                   ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                                                                                                                                                 (currentlyEnabled
+                                                                                                                                                   Ext_Zcf))) : Bool)
+                                                                                                                                            then
+                                                                                                                                              (pure (some
+                                                                                                                                                  (let uimm :=
+                                                                                                                                                    ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                                                                                                                                                  (C_FSW
+                                                                                                                                                    (uimm, rs1, rs2)))))
+                                                                                                                                            else
+                                                                                                                                              (pure none)))
+                                                                                                                                    else
+                                                                                                                                      (pure none))) with
+                                                                                                                                  | .some result =>
+                                                                                                                                    (pure result)
+                                                                                                                                  | none =>
+                                                                                                                                    (do
+                                                                                                                                      match (← (do
+                                                                                                                                        let v__1449 :=
+                                                                                                                                          head_exp_
+                                                                                                                                        if (((let mapping47_ : (BitVec 5) :=
+                                                                                                                                               (Sail.BitVec.extractLsb
+                                                                                                                                                 v__1449
+                                                                                                                                                 11
+                                                                                                                                                 7)
+                                                                                                                                             (encdec_freg_backwards_matches
+                                                                                                                                               mapping47_)) && (((Sail.BitVec.extractLsb
+                                                                                                                                                   v__1449
+                                                                                                                                                   15
+                                                                                                                                                   13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                                   v__1449
+                                                                                                                                                   1
+                                                                                                                                                   0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                                        then
+                                                                                                                                          (do
+                                                                                                                                            let uimm_5_3_ : (BitVec 3) :=
+                                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                                v__1449
+                                                                                                                                                4
+                                                                                                                                                2)
+                                                                                                                                            let uimm_2_2_ : (BitVec 1) :=
+                                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                                v__1449
+                                                                                                                                                12
+                                                                                                                                                12)
+                                                                                                                                            let uimm_1_0_ : (BitVec 2) :=
+                                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                                v__1449
+                                                                                                                                                6
+                                                                                                                                                5)
+                                                                                                                                            let mapping47_ : (BitVec 5) :=
+                                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                                v__1449
+                                                                                                                                                11
+                                                                                                                                                7)
+                                                                                                                                            let rd :=
+                                                                                                                                              (encdec_freg_backwards
+                                                                                                                                                mapping47_)
+                                                                                                                                            if ((← (do
+                                                                                                                                                 let uimm :=
+                                                                                                                                                   ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
+                                                                                                                                                 (currentlyEnabled
+                                                                                                                                                   Ext_Zcd))) : Bool)
+                                                                                                                                            then
+                                                                                                                                              (pure (some
+                                                                                                                                                  (let uimm :=
+                                                                                                                                                    ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
+                                                                                                                                                  (C_FLDSP
+                                                                                                                                                    (uimm, rd)))))
+                                                                                                                                            else
+                                                                                                                                              (pure none))
+                                                                                                                                        else
+                                                                                                                                          (pure none))) with
+                                                                                                                                      | .some result =>
+                                                                                                                                        (pure result)
+                                                                                                                                      | none =>
+                                                                                                                                        (do
+                                                                                                                                          match (← (do
+                                                                                                                                            let v__1446 :=
+                                                                                                                                              head_exp_
+                                                                                                                                            if (((let mapping48_ : (BitVec 5) :=
+                                                                                                                                                   (Sail.BitVec.extractLsb
+                                                                                                                                                     v__1446
+                                                                                                                                                     6
+                                                                                                                                                     2)
+                                                                                                                                                 (encdec_freg_backwards_matches
+                                                                                                                                                   mapping48_)) && (((Sail.BitVec.extractLsb
+                                                                                                                                                       v__1446
+                                                                                                                                                       15
+                                                                                                                                                       13) == (0b101#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                                       v__1446
+                                                                                                                                                       1
+                                                                                                                                                       0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                                            then
+                                                                                                                                              (do
+                                                                                                                                                let uimm_5_3_ : (BitVec 3) :=
+                                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                                    v__1446
+                                                                                                                                                    9
+                                                                                                                                                    7)
+                                                                                                                                                let uimm_2_0_ : (BitVec 3) :=
+                                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                                    v__1446
+                                                                                                                                                    12
+                                                                                                                                                    10)
+                                                                                                                                                let mapping48_ : (BitVec 5) :=
+                                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                                    v__1446
+                                                                                                                                                    6
+                                                                                                                                                    2)
+                                                                                                                                                let rs2 :=
+                                                                                                                                                  (encdec_freg_backwards
+                                                                                                                                                    mapping48_)
+                                                                                                                                                if ((← (do
+                                                                                                                                                     let uimm :=
+                                                                                                                                                       (uimm_5_3_ +++ uimm_2_0_)
+                                                                                                                                                     (currentlyEnabled
+                                                                                                                                                       Ext_Zcd))) : Bool)
+                                                                                                                                                then
+                                                                                                                                                  (pure (some
+                                                                                                                                                      (let uimm :=
+                                                                                                                                                        (uimm_5_3_ +++ uimm_2_0_)
+                                                                                                                                                      (C_FSDSP
+                                                                                                                                                        (uimm, rs2)))))
+                                                                                                                                                else
+                                                                                                                                                  (pure none))
+                                                                                                                                            else
+                                                                                                                                              (pure none))) with
+                                                                                                                                          | .some result =>
+                                                                                                                                            (pure result)
+                                                                                                                                          | none =>
+                                                                                                                                            (do
+                                                                                                                                              match (← (do
+                                                                                                                                                let v__1443 :=
+                                                                                                                                                  head_exp_
+                                                                                                                                                if (((let mapping50_ : (BitVec 3) :=
+                                                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                                                         v__1443
+                                                                                                                                                         4
+                                                                                                                                                         2)
+                                                                                                                                                     let mapping49_ : (BitVec 3) :=
+                                                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                                                         v__1443
+                                                                                                                                                         9
+                                                                                                                                                         7)
+                                                                                                                                                     ((encdec_creg_backwards_matches
+                                                                                                                                                         mapping49_) && (encdec_cfreg_backwards_matches
+                                                                                                                                                         mapping50_))) && (((Sail.BitVec.extractLsb
+                                                                                                                                                           v__1443
+                                                                                                                                                           15
+                                                                                                                                                           13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                                           v__1443
+                                                                                                                                                           1
+                                                                                                                                                           0) == (0b00#2 : (BitVec 2))))) : Bool)
+                                                                                                                                                then
+                                                                                                                                                  (do
+                                                                                                                                                    let uimm_4_3_ : (BitVec 2) :=
+                                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                                        v__1443
+                                                                                                                                                        6
+                                                                                                                                                        5)
+                                                                                                                                                    let uimm_2_0_ : (BitVec 3) :=
+                                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                                        v__1443
+                                                                                                                                                        12
+                                                                                                                                                        10)
+                                                                                                                                                    let mapping50_ : (BitVec 3) :=
+                                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                                        v__1443
+                                                                                                                                                        4
+                                                                                                                                                        2)
+                                                                                                                                                    let mapping49_ : (BitVec 3) :=
+                                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                                        v__1443
+                                                                                                                                                        9
+                                                                                                                                                        7)
+                                                                                                                                                    match ((encdec_creg_backwards
+                                                                                                                                                      mapping49_), (encdec_cfreg_backwards
+                                                                                                                                                      mapping50_)) with
+                                                                                                                                                    | (rs1, rd) =>
+                                                                                                                                                      (do
+                                                                                                                                                        if ((← (do
+                                                                                                                                                             let uimm :=
+                                                                                                                                                               (uimm_4_3_ +++ uimm_2_0_)
+                                                                                                                                                             (currentlyEnabled
+                                                                                                                                                               Ext_Zcd))) : Bool)
+                                                                                                                                                        then
+                                                                                                                                                          (pure (some
+                                                                                                                                                              (let uimm :=
+                                                                                                                                                                (uimm_4_3_ +++ uimm_2_0_)
+                                                                                                                                                              (C_FLD
+                                                                                                                                                                (uimm, rs1, rd)))))
+                                                                                                                                                        else
+                                                                                                                                                          (pure none)))
+                                                                                                                                                else
+                                                                                                                                                  (pure none))) with
+                                                                                                                                              | .some result =>
+                                                                                                                                                (pure result)
+                                                                                                                                              | none =>
+                                                                                                                                                (do
+                                                                                                                                                  match (← (do
+                                                                                                                                                    let v__1440 :=
+                                                                                                                                                      head_exp_
+                                                                                                                                                    if (((let mapping52_ : (BitVec 3) :=
+                                                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                                                             v__1440
+                                                                                                                                                             4
+                                                                                                                                                             2)
+                                                                                                                                                         let mapping51_ : (BitVec 3) :=
+                                                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                                                             v__1440
+                                                                                                                                                             9
+                                                                                                                                                             7)
+                                                                                                                                                         ((encdec_creg_backwards_matches
+                                                                                                                                                             mapping51_) && (encdec_cfreg_backwards_matches
+                                                                                                                                                             mapping52_))) && (((Sail.BitVec.extractLsb
+                                                                                                                                                               v__1440
+                                                                                                                                                               15
+                                                                                                                                                               13) == (0b101#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                                               v__1440
+                                                                                                                                                               1
+                                                                                                                                                               0) == (0b00#2 : (BitVec 2))))) : Bool)
+                                                                                                                                                    then
+                                                                                                                                                      (do
+                                                                                                                                                        let uimm_4_3_ : (BitVec 2) :=
+                                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                                            v__1440
+                                                                                                                                                            6
+                                                                                                                                                            5)
+                                                                                                                                                        let uimm_2_0_ : (BitVec 3) :=
+                                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                                            v__1440
+                                                                                                                                                            12
+                                                                                                                                                            10)
+                                                                                                                                                        let mapping52_ : (BitVec 3) :=
+                                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                                            v__1440
+                                                                                                                                                            4
+                                                                                                                                                            2)
+                                                                                                                                                        let mapping51_ : (BitVec 3) :=
+                                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                                            v__1440
+                                                                                                                                                            9
+                                                                                                                                                            7)
+                                                                                                                                                        match ((encdec_creg_backwards
+                                                                                                                                                          mapping51_), (encdec_cfreg_backwards
+                                                                                                                                                          mapping52_)) with
+                                                                                                                                                        | (rs1, rs2) =>
+                                                                                                                                                          (do
+                                                                                                                                                            if ((← (do
+                                                                                                                                                                 let uimm :=
+                                                                                                                                                                   (uimm_4_3_ +++ uimm_2_0_)
+                                                                                                                                                                 (currentlyEnabled
+                                                                                                                                                                   Ext_Zcd))) : Bool)
+                                                                                                                                                            then
+                                                                                                                                                              (pure (some
+                                                                                                                                                                  (let uimm :=
+                                                                                                                                                                    (uimm_4_3_ +++ uimm_2_0_)
+                                                                                                                                                                  (C_FSD
+                                                                                                                                                                    (uimm, rs1, rs2)))))
+                                                                                                                                                            else
+                                                                                                                                                              (pure none)))
+                                                                                                                                                    else
+                                                                                                                                                      (pure none))) with
+                                                                                                                                                  | .some result =>
+                                                                                                                                                    (pure result)
+                                                                                                                                                  | none =>
+                                                                                                                                                    (do
+                                                                                                                                                      let v__1424 :=
+                                                                                                                                                        head_exp_
+                                                                                                                                                      if (((←((currentlyEnabled
+                                                                                                                                                             Ext_Zicfiss) <&&> (do
+                                                                                                                                                             ((currentlyEnabled
+                                                                                                                                                               Ext_Zcmop) <&&> (do
+                                                                                                                                                               (zicfiss_xSSE
+                                                                                                                                                                 (← readReg cur_privilege))))))) && (v__1424 == (0x6081#16 : (BitVec 16)))) : Bool)
+                                                                                                                                                      then
+                                                                                                                                                        (pure (C_SSPUSH
+                                                                                                                                                            ()))
+                                                                                                                                                      else
+                                                                                                                                                      (do
+                                                                                                                                                      if (((←((currentlyEnabled
+                                                                                                                                                             Ext_Zicfiss) <&&> (do
+                                                                                                                                                             ((currentlyEnabled
+                                                                                                                                                               Ext_Zcmop) <&&> (do
+                                                                                                                                                               (zicfiss_xSSE
+                                                                                                                                                                 (← readReg cur_privilege))))))) && (v__1424 == (0x6281#16 : (BitVec 16)))) : Bool)
+                                                                                                                                                      then
+                                                                                                                                                        (pure (C_SSPOPCHK
+                                                                                                                                                            ()))
+                                                                                                                                                      else
+                                                                                                                                                        (pure (C_ILLEGAL
+                                                                                                                                                            v__1424))))))))))))))))))))))))))))))))))))))))
 
 noncomputable def encdec_compressed_forwards_matches (arg_ : instruction) : SailM Bool := do
   match arg_ with
+  | .C_NOP imm =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_ADDI4SPN (rd, nzimm) =>
+    (do
+      if ((←((pure (nzimm != 0b00000000#8)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_LW (uimm, rs1, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_LD (uimm, rs1, rd) =>
+    (do
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_SW (uimm, rs1, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_SD (uimm, rs1, rs2) =>
+    (do
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_ADDI (imm, rsd) =>
+    (do
+      if ((←((pure (bne rsd zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_JAL imm =>
+    (do
+      if ((←((pure (xlen == 32)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_ADDIW (imm, rsd) =>
+    (do
+      if ((←((pure (bne rsd zreg)) <&&> (do
+           ((pure (xlen == 64)) <&&> (do
+             (currentlyEnabled Ext_Zca)))))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_LI (imm, rd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_ADDI16SP nzimm =>
+    (do
+      if ((←((pure (nzimm != 0b000000#6)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_LUI (imm, rd) =>
+    (do
+      if ((←((pure (bne rd sp)) <&&> (do
+           ((pure (imm != 0b000000#6)) <&&> (do
+             (currentlyEnabled Ext_Zca)))))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_SRLI (shamt, rsd) =>
+    (do
+      if ((←((pure ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_SRAI (shamt, rsd) =>
+    (do
+      if ((←((pure ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_ANDI (imm, rsd) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_SUB (rsd, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_XOR (rsd, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_OR (rsd, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_AND (rsd, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_SUBW (rsd, rs2) =>
+    (do
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_ADDW (rsd, rs2) =>
+    (do
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_J imm =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_BEQZ (imm, rs) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_BNEZ (imm, rs) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_SLLI (shamt, rsd) =>
+    (do
+      if ((←((pure ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_LWSP (uimm, rd) =>
+    (do
+      if ((←((pure (bne rd zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_LDSP (uimm, rd) =>
+    (do
+      if ((←((pure (bne rd zreg)) <&&> (do
+           ((pure (xlen == 64)) <&&> (do
+             (currentlyEnabled Ext_Zca)))))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_SWSP (uimm, rs2) =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_SDSP (uimm, rs2) =>
+    (do
+      if ((←((pure (xlen == 64)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_JR rs1 =>
+    (do
+      if ((←((pure (bne rs1 zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_JALR rs1 =>
+    (do
+      if ((←((pure (bne rs1 zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_MV (rd, rs2) =>
+    (do
+      if ((←((pure (bne rs2 zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_EBREAK () =>
+    (do
+      if ((← (currentlyEnabled Ext_Zca)) : Bool)
+      then (pure true)
+      else (pure false))
+  | .C_ADD (rsd, rs2) =>
+    (do
+      if ((←((pure (bne rs2 zreg)) <&&> (do
+           (currentlyEnabled Ext_Zca)))) : Bool)
+      then (pure true)
+      else (pure false))
   | .C_FLWSP (uimm, rd) =>
     (do
       if ((← (currentlyEnabled Ext_Zcf)) : Bool)
@@ -23646,75 +25797,96 @@ noncomputable def encdec_compressed_forwards_matches (arg_ : instruction) : Sail
 noncomputable def encdec_compressed_backwards_matches (arg_ : (BitVec 16)) : SailM Bool := do
   let head_exp_ := arg_
   match (← (do
-    let v__1501 := head_exp_
-    if (((let mapping0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1501 11 7)
-         (encdec_freg_backwards_matches mapping0_)) && (((Sail.BitVec.extractLsb v__1501 15 13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-               v__1501 1 0) == (0b10#2 : (BitVec 2))))) : Bool)
+    let v__1761 := head_exp_
+    if (((← (do
+           let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1761 12 12)
+           let imm_4_0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1761 6 2)
+           let imm := (imm_5_5_ +++ imm_4_0_)
+           (currentlyEnabled Ext_Zca))) && (((Sail.BitVec.extractLsb v__1761 15 13) == (0b000#3 : (BitVec 3))) && (((Sail.BitVec.extractLsb
+                 v__1761 11 7) == (0b00000#5 : (BitVec 5))) && ((Sail.BitVec.extractLsb v__1761 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+    then
+      (let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1761 12 12)
+      let imm_4_0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1761 6 2)
+      (pure (some
+          (let imm := (imm_5_5_ +++ imm_4_0_)
+          true))))
+    else
+    (do
+    if (((let mapping0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1761 4 2)
+         (encdec_creg_backwards_matches mapping0_)) && (((Sail.BitVec.extractLsb v__1761 15 13) == (0b000#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+               v__1761 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
     then
       (do
-        let uimm_5_4_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1501 3 2)
-        let uimm_3_3_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1501 12 12)
-        let uimm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1501 6 4)
-        let mapping0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1501 11 7)
-        let rd := (encdec_freg_backwards mapping0_)
+        let nzimm_7_4_ : (BitVec 4) := (Sail.BitVec.extractLsb v__1761 10 7)
+        let nzimm_3_2_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1761 12 11)
+        let nzimm_1_1_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1761 5 5)
+        let nzimm_0_0_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1761 6 6)
+        let mapping0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1761 4 2)
+        let rd := (encdec_creg_backwards mapping0_)
         if ((← (do
-             let uimm := ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
-             (currentlyEnabled Ext_Zcf))) : Bool)
+             let nzimm := (((nzimm_7_4_ +++ nzimm_3_2_) +++ nzimm_1_1_) +++ nzimm_0_0_)
+             ((pure (nzimm != 0b00000000#8)) <&&> (do
+               (currentlyEnabled Ext_Zca))))) : Bool)
         then
           (pure (some
-              (let uimm := ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
+              (let nzimm := (((nzimm_7_4_ +++ nzimm_3_2_) +++ nzimm_1_1_) +++ nzimm_0_0_)
               true)))
         else (pure none))
-    else (pure none))) with
+    else (pure none)))) with
   | .some result => (pure result)
   | none =>
     (do
       match (← (do
-        let v__1498 := head_exp_
-        if (((let mapping1_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1498 6 2)
-             (encdec_freg_backwards_matches mapping1_)) && (((Sail.BitVec.extractLsb v__1498 15 13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                   v__1498 1 0) == (0b10#2 : (BitVec 2))))) : Bool)
+        let v__1758 := head_exp_
+        if (((let mapping2_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1758 4 2)
+             let mapping1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1758 9 7)
+             ((encdec_creg_backwards_matches mapping1_) && (encdec_creg_backwards_matches mapping2_))) && (((Sail.BitVec.extractLsb
+                   v__1758 15 13) == (0b010#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb v__1758 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
         then
           (do
-            let uimm_5_4_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1498 8 7)
-            let uimm_3_0_ : (BitVec 4) := (Sail.BitVec.extractLsb v__1498 12 9)
-            let mapping1_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1498 6 2)
-            let rs2 := (encdec_freg_backwards mapping1_)
-            if ((← (do
-                 let uimm := (uimm_5_4_ +++ uimm_3_0_)
-                 (currentlyEnabled Ext_Zcf))) : Bool)
-            then
-              (pure (some
-                  (let uimm := (uimm_5_4_ +++ uimm_3_0_)
-                  true)))
-            else (pure none))
+            let uimm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1758 5 5)
+            let uimm_3_1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1758 12 10)
+            let uimm_0_0_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1758 6 6)
+            let mapping2_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1758 4 2)
+            let mapping1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1758 9 7)
+            match ((encdec_creg_backwards mapping1_), (encdec_creg_backwards mapping2_)) with
+            | (rs1, rd) =>
+              (do
+                if ((← (do
+                     let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                     (currentlyEnabled Ext_Zca))) : Bool)
+                then
+                  (pure (some
+                      (let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                      true)))
+                else (pure none)))
         else (pure none))) with
       | .some result => (pure result)
       | none =>
         (do
           match (← (do
-            let v__1495 := head_exp_
-            if (((let mapping3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1495 4 2)
-                 let mapping2_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1495 9 7)
-                 ((encdec_creg_backwards_matches mapping2_) && (encdec_cfreg_backwards_matches
-                     mapping3_))) && (((Sail.BitVec.extractLsb v__1495 15 13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                       v__1495 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
+            let v__1755 := head_exp_
+            if (((let mapping4_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1755 4 2)
+                 let mapping3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1755 9 7)
+                 ((encdec_creg_backwards_matches mapping3_) && (encdec_creg_backwards_matches
+                     mapping4_))) && (((Sail.BitVec.extractLsb v__1755 15 13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                       v__1755 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
             then
               (do
-                let uimm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1495 5 5)
-                let uimm_3_1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1495 12 10)
-                let uimm_0_0_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1495 6 6)
-                let mapping3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1495 4 2)
-                let mapping2_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1495 9 7)
-                match ((encdec_creg_backwards mapping2_), (encdec_cfreg_backwards mapping3_)) with
+                let uimm_4_3_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1755 6 5)
+                let uimm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1755 12 10)
+                let mapping4_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1755 4 2)
+                let mapping3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1755 9 7)
+                match ((encdec_creg_backwards mapping3_), (encdec_creg_backwards mapping4_)) with
                 | (rs1, rd) =>
                   (do
                     if ((← (do
-                         let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
-                         (currentlyEnabled Ext_Zcf))) : Bool)
+                         let uimm := (uimm_4_3_ +++ uimm_2_0_)
+                         ((pure (xlen == 64)) <&&> (do
+                           (currentlyEnabled Ext_Zca))))) : Bool)
                     then
                       (pure (some
-                          (let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                          (let uimm := (uimm_4_3_ +++ uimm_2_0_)
                           true)))
                     else (pure none)))
             else (pure none))) with
@@ -23722,25 +25894,25 @@ noncomputable def encdec_compressed_backwards_matches (arg_ : (BitVec 16)) : Sai
           | none =>
             (do
               match (← (do
-                let v__1492 := head_exp_
-                if (((let mapping5_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1492 4 2)
-                     let mapping4_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1492 9 7)
-                     ((encdec_creg_backwards_matches mapping4_) && (encdec_cfreg_backwards_matches
-                         mapping5_))) && (((Sail.BitVec.extractLsb v__1492 15 13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                           v__1492 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
+                let v__1752 := head_exp_
+                if (((let mapping6_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1752 4 2)
+                     let mapping5_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1752 9 7)
+                     ((encdec_creg_backwards_matches mapping5_) && (encdec_creg_backwards_matches
+                         mapping6_))) && (((Sail.BitVec.extractLsb v__1752 15 13) == (0b110#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                           v__1752 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
                 then
                   (do
-                    let uimm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1492 5 5)
-                    let uimm_3_1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1492 12 10)
-                    let uimm_0_0_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1492 6 6)
-                    let mapping5_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1492 4 2)
-                    let mapping4_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1492 9 7)
-                    match ((encdec_creg_backwards mapping4_), (encdec_cfreg_backwards mapping5_)) with
+                    let uimm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1752 5 5)
+                    let uimm_3_1_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1752 12 10)
+                    let uimm_0_0_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1752 6 6)
+                    let mapping6_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1752 4 2)
+                    let mapping5_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1752 9 7)
+                    match ((encdec_creg_backwards mapping5_), (encdec_creg_backwards mapping6_)) with
                     | (rs1, rs2) =>
                       (do
                         if ((← (do
                              let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
-                             (currentlyEnabled Ext_Zcf))) : Bool)
+                             (currentlyEnabled Ext_Zca))) : Bool)
                         then
                           (pure (some
                               (let uimm := ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
@@ -23751,48 +25923,53 @@ noncomputable def encdec_compressed_backwards_matches (arg_ : (BitVec 16)) : Sai
               | none =>
                 (do
                   match (← (do
-                    let v__1489 := head_exp_
-                    if (((let mapping6_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1489 11 7)
-                         (encdec_freg_backwards_matches mapping6_)) && (((Sail.BitVec.extractLsb
-                               v__1489 15 13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                               v__1489 1 0) == (0b10#2 : (BitVec 2))))) : Bool)
+                    let v__1749 := head_exp_
+                    if (((let mapping8_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1749 4 2)
+                         let mapping7_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1749 9 7)
+                         ((encdec_creg_backwards_matches mapping7_) && (encdec_creg_backwards_matches
+                             mapping8_))) && (((Sail.BitVec.extractLsb v__1749 15 13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                               v__1749 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
                     then
                       (do
-                        let uimm_5_3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1489 4 2)
-                        let uimm_2_2_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1489 12 12)
-                        let uimm_1_0_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1489 6 5)
-                        let mapping6_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1489 11 7)
-                        let rd := (encdec_freg_backwards mapping6_)
-                        if ((← (do
-                             let uimm := ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
-                             (currentlyEnabled Ext_Zcd))) : Bool)
-                        then
-                          (pure (some
-                              (let uimm := ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
-                              true)))
-                        else (pure none))
+                        let uimm_4_3_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1749 6 5)
+                        let uimm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1749 12 10)
+                        let mapping8_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1749 4 2)
+                        let mapping7_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1749 9 7)
+                        match ((encdec_creg_backwards mapping7_), (encdec_creg_backwards mapping8_)) with
+                        | (rs1, rs2) =>
+                          (do
+                            if ((← (do
+                                 let uimm := (uimm_4_3_ +++ uimm_2_0_)
+                                 ((pure (xlen == 64)) <&&> (do
+                                   (currentlyEnabled Ext_Zca))))) : Bool)
+                            then
+                              (pure (some
+                                  (let uimm := (uimm_4_3_ +++ uimm_2_0_)
+                                  true)))
+                            else (pure none)))
                     else (pure none))) with
                   | .some result => (pure result)
                   | none =>
                     (do
                       match (← (do
-                        let v__1486 := head_exp_
-                        if (((let mapping7_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1486 6 2)
-                             (encdec_freg_backwards_matches mapping7_)) && (((Sail.BitVec.extractLsb
-                                   v__1486 15 13) == (0b101#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                                   v__1486 1 0) == (0b10#2 : (BitVec 2))))) : Bool)
+                        let v__1746 := head_exp_
+                        if (((let mapping9_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1746 11 7)
+                             (encdec_reg_backwards_matches mapping9_)) && (((Sail.BitVec.extractLsb
+                                   v__1746 15 13) == (0b000#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                   v__1746 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
                         then
                           (do
-                            let uimm_5_3_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1486 9 7)
-                            let uimm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1486 12 10)
-                            let mapping7_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1486 6 2)
-                            let rs2 := (encdec_freg_backwards mapping7_)
+                            let mapping9_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1746 11 7)
+                            let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1746 12 12)
+                            let imm_4_0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1746 6 2)
+                            let rsd ← do (encdec_reg_backwards mapping9_)
                             if ((← (do
-                                 let uimm := (uimm_5_3_ +++ uimm_2_0_)
-                                 (currentlyEnabled Ext_Zcd))) : Bool)
+                                 let imm := (imm_5_5_ +++ imm_4_0_)
+                                 ((pure (bne rsd zreg)) <&&> (do
+                                   (currentlyEnabled Ext_Zca))))) : Bool)
                             then
                               (pure (some
-                                  (let uimm := (uimm_5_3_ +++ uimm_2_0_)
+                                  (let imm := (imm_5_5_ +++ imm_4_0_)
                                   true)))
                             else (pure none))
                         else (pure none))) with
@@ -23800,81 +25977,1619 @@ noncomputable def encdec_compressed_backwards_matches (arg_ : (BitVec 16)) : Sai
                       | none =>
                         (do
                           match (← (do
-                            let v__1483 := head_exp_
-                            if (((let mapping9_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1483 4 2)
-                                 let mapping8_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1483 9 7)
-                                 ((encdec_creg_backwards_matches mapping8_) && (encdec_cfreg_backwards_matches
-                                     mapping9_))) && (((Sail.BitVec.extractLsb v__1483 15 13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                                       v__1483 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
+                            let v__1740 := head_exp_
+                            if (((← (do
+                                   let imm_9_9_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1740 8 8)
+                                   let imm_8_7_ : (BitVec 2) :=
+                                     (Sail.BitVec.extractLsb v__1740 10 9)
+                                   let imm_6_6_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1740 6 6)
+                                   let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1740 7 7)
+                                   let imm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1740 2 2)
+                                   let imm_3_3_ : (BitVec 1) :=
+                                     (Sail.BitVec.extractLsb v__1740 11 11)
+                                   let imm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1740 5 3)
+                                   let imm_10_10_ : (BitVec 1) :=
+                                     (Sail.BitVec.extractLsb v__1740 12 12)
+                                   let imm :=
+                                     (((((((imm_10_10_ +++ imm_9_9_) +++ imm_8_7_) +++ imm_6_6_) +++ imm_5_5_) +++ imm_4_4_) +++ imm_3_3_) +++ imm_2_0_)
+                                   ((pure (xlen == 32)) <&&> (do
+                                     (currentlyEnabled Ext_Zca))))) && (((Sail.BitVec.extractLsb
+                                       v__1740 15 13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                       v__1740 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
+                            then
+                              (let imm_9_9_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1740 8 8)
+                              let imm_8_7_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1740 10 9)
+                              let imm_6_6_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1740 6 6)
+                              let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1740 7 7)
+                              let imm_4_4_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1740 2 2)
+                              let imm_3_3_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1740 11 11)
+                              let imm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1740 5 3)
+                              let imm_10_10_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1740 12 12)
+                              (pure (some
+                                  (let imm :=
+                                    (((((((imm_10_10_ +++ imm_9_9_) +++ imm_8_7_) +++ imm_6_6_) +++ imm_5_5_) +++ imm_4_4_) +++ imm_3_3_) +++ imm_2_0_)
+                                  true))))
+                            else
+                            (do
+                            if (((let mapping10_ : (BitVec 5) :=
+                                   (Sail.BitVec.extractLsb v__1740 11 7)
+                                 (encdec_reg_backwards_matches mapping10_)) && (((Sail.BitVec.extractLsb
+                                       v__1740 15 13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                       v__1740 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
                             then
                               (do
-                                let uimm_4_3_ : (BitVec 2) := (Sail.BitVec.extractLsb v__1483 6 5)
-                                let uimm_2_0_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1483 12 10)
-                                let mapping9_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1483 4 2)
-                                let mapping8_ : (BitVec 3) := (Sail.BitVec.extractLsb v__1483 9 7)
-                                match ((encdec_creg_backwards mapping8_), (encdec_cfreg_backwards
-                                  mapping9_)) with
-                                | (rs1, rd) =>
-                                  (do
-                                    if ((← (do
-                                         let uimm := (uimm_4_3_ +++ uimm_2_0_)
-                                         (currentlyEnabled Ext_Zcd))) : Bool)
-                                    then
-                                      (pure (some
-                                          (let uimm := (uimm_4_3_ +++ uimm_2_0_)
-                                          true)))
-                                    else (pure none)))
-                            else (pure none))) with
+                                let mapping10_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1740 11 7)
+                                let imm_5_5_ : (BitVec 1) := (Sail.BitVec.extractLsb v__1740 12 12)
+                                let imm_4_0_ : (BitVec 5) := (Sail.BitVec.extractLsb v__1740 6 2)
+                                let rsd ← do (encdec_reg_backwards mapping10_)
+                                if ((← (do
+                                     let imm := (imm_5_5_ +++ imm_4_0_)
+                                     ((pure (bne rsd zreg)) <&&> (do
+                                       ((pure (xlen == 64)) <&&> (do
+                                         (currentlyEnabled Ext_Zca))))))) : Bool)
+                                then
+                                  (pure (some
+                                      (let imm := (imm_5_5_ +++ imm_4_0_)
+                                      true)))
+                                else (pure none))
+                            else (pure none)))) with
                           | .some result => (pure result)
                           | none =>
                             (do
                               match (← (do
-                                let v__1480 := head_exp_
-                                if (((let mapping11_ : (BitVec 3) :=
-                                       (Sail.BitVec.extractLsb v__1480 4 2)
-                                     let mapping10_ : (BitVec 3) :=
-                                       (Sail.BitVec.extractLsb v__1480 9 7)
-                                     ((encdec_creg_backwards_matches mapping10_) && (encdec_cfreg_backwards_matches
-                                         mapping11_))) && (((Sail.BitVec.extractLsb v__1480 15 13) == (0b101#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
-                                           v__1480 1 0) == (0b00#2 : (BitVec 2))))) : Bool)
+                                let v__1737 := head_exp_
+                                if (((let mapping11_ : (BitVec 5) :=
+                                       (Sail.BitVec.extractLsb v__1737 11 7)
+                                     (encdec_reg_backwards_matches mapping11_)) && (((Sail.BitVec.extractLsb
+                                           v__1737 15 13) == (0b010#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                           v__1737 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
                                 then
                                   (do
-                                    let uimm_4_3_ : (BitVec 2) :=
-                                      (Sail.BitVec.extractLsb v__1480 6 5)
-                                    let uimm_2_0_ : (BitVec 3) :=
-                                      (Sail.BitVec.extractLsb v__1480 12 10)
-                                    let mapping11_ : (BitVec 3) :=
-                                      (Sail.BitVec.extractLsb v__1480 4 2)
-                                    let mapping10_ : (BitVec 3) :=
-                                      (Sail.BitVec.extractLsb v__1480 9 7)
-                                    match ((encdec_creg_backwards mapping10_), (encdec_cfreg_backwards
-                                      mapping11_)) with
-                                    | (rs1, rs2) =>
-                                      (do
-                                        if ((← (do
-                                             let uimm := (uimm_4_3_ +++ uimm_2_0_)
-                                             (currentlyEnabled Ext_Zcd))) : Bool)
-                                        then
-                                          (pure (some
-                                              (let uimm := (uimm_4_3_ +++ uimm_2_0_)
-                                              true)))
-                                        else (pure none)))
+                                    let mapping11_ : (BitVec 5) :=
+                                      (Sail.BitVec.extractLsb v__1737 11 7)
+                                    let imm_5_5_ : (BitVec 1) :=
+                                      (Sail.BitVec.extractLsb v__1737 12 12)
+                                    let imm_4_0_ : (BitVec 5) :=
+                                      (Sail.BitVec.extractLsb v__1737 6 2)
+                                    let rd ← do (encdec_reg_backwards mapping11_)
+                                    if ((← (do
+                                         let imm := (imm_5_5_ +++ imm_4_0_)
+                                         (currentlyEnabled Ext_Zca))) : Bool)
+                                    then
+                                      (pure (some
+                                          (let imm := (imm_5_5_ +++ imm_4_0_)
+                                          true)))
+                                    else (pure none))
                                 else (pure none))) with
                               | .some result => (pure result)
                               | none =>
                                 (do
-                                  let v__1464 := head_exp_
-                                  if (((←((currentlyEnabled Ext_Zicfiss) <&&> (do
-                                         ((currentlyEnabled Ext_Zcmop) <&&> (do
-                                           (zicfiss_xSSE (← readReg cur_privilege))))))) && (v__1464 == (0x6081#16 : (BitVec 16)))) : Bool)
-                                  then (pure true)
-                                  else
-                                  (do
-                                  if (((←((currentlyEnabled Ext_Zicfiss) <&&> (do
-                                         ((currentlyEnabled Ext_Zcmop) <&&> (do
-                                           (zicfiss_xSSE (← readReg cur_privilege))))))) && (v__1464 == (0x6281#16 : (BitVec 16)))) : Bool)
-                                  then (pure true)
-                                  else (pure true))))))))))
+                                  match (← (do
+                                    let v__1730 := head_exp_
+                                    if (((← (do
+                                           let nzimm_5_5_ : (BitVec 1) :=
+                                             (Sail.BitVec.extractLsb v__1730 12 12)
+                                           let nzimm_4_3_ : (BitVec 2) :=
+                                             (Sail.BitVec.extractLsb v__1730 4 3)
+                                           let nzimm_2_2_ : (BitVec 1) :=
+                                             (Sail.BitVec.extractLsb v__1730 5 5)
+                                           let nzimm_1_1_ : (BitVec 1) :=
+                                             (Sail.BitVec.extractLsb v__1730 2 2)
+                                           let nzimm_0_0_ : (BitVec 1) :=
+                                             (Sail.BitVec.extractLsb v__1730 6 6)
+                                           let nzimm :=
+                                             ((((nzimm_5_5_ +++ nzimm_4_3_) +++ nzimm_2_2_) +++ nzimm_1_1_) +++ nzimm_0_0_)
+                                           ((pure (nzimm != 0b000000#6)) <&&> (do
+                                             (currentlyEnabled Ext_Zca))))) && (((Sail.BitVec.extractLsb
+                                               v__1730 15 13) == (0b011#3 : (BitVec 3))) && (((Sail.BitVec.extractLsb
+                                                 v__1730 11 7) == (0b00010#5 : (BitVec 5))) && ((Sail.BitVec.extractLsb
+                                                 v__1730 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                    then
+                                      (let nzimm_5_5_ : (BitVec 1) :=
+                                        (Sail.BitVec.extractLsb v__1730 12 12)
+                                      let nzimm_4_3_ : (BitVec 2) :=
+                                        (Sail.BitVec.extractLsb v__1730 4 3)
+                                      let nzimm_2_2_ : (BitVec 1) :=
+                                        (Sail.BitVec.extractLsb v__1730 5 5)
+                                      let nzimm_1_1_ : (BitVec 1) :=
+                                        (Sail.BitVec.extractLsb v__1730 2 2)
+                                      let nzimm_0_0_ : (BitVec 1) :=
+                                        (Sail.BitVec.extractLsb v__1730 6 6)
+                                      (pure (some
+                                          (let nzimm :=
+                                            ((((nzimm_5_5_ +++ nzimm_4_3_) +++ nzimm_2_2_) +++ nzimm_1_1_) +++ nzimm_0_0_)
+                                          true))))
+                                    else
+                                    (do
+                                    if (((let mapping12_ : (BitVec 5) :=
+                                           (Sail.BitVec.extractLsb v__1730 11 7)
+                                         (encdec_reg_backwards_matches mapping12_)) && (((Sail.BitVec.extractLsb
+                                               v__1730 15 13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                               v__1730 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
+                                    then
+                                      (do
+                                        let mapping12_ : (BitVec 5) :=
+                                          (Sail.BitVec.extractLsb v__1730 11 7)
+                                        let imm_5_5_ : (BitVec 1) :=
+                                          (Sail.BitVec.extractLsb v__1730 12 12)
+                                        let imm_4_0_ : (BitVec 5) :=
+                                          (Sail.BitVec.extractLsb v__1730 6 2)
+                                        let rd ← do (encdec_reg_backwards mapping12_)
+                                        if ((← (do
+                                             let imm := (imm_5_5_ +++ imm_4_0_)
+                                             ((pure (bne rd sp)) <&&> (do
+                                               ((pure (imm != 0b000000#6)) <&&> (do
+                                                 (currentlyEnabled Ext_Zca))))))) : Bool)
+                                        then
+                                          (pure (some
+                                              (let imm := (imm_5_5_ +++ imm_4_0_)
+                                              true)))
+                                        else (pure none))
+                                    else (pure none)))) with
+                                  | .some result => (pure result)
+                                  | none =>
+                                    (do
+                                      match (← (do
+                                        let v__1726 := head_exp_
+                                        if (((let mapping13_ : (BitVec 3) :=
+                                               (Sail.BitVec.extractLsb v__1726 9 7)
+                                             (encdec_creg_backwards_matches mapping13_)) && (((Sail.BitVec.extractLsb
+                                                   v__1726 15 13) == (0b100#3 : (BitVec 3))) && (((Sail.BitVec.extractLsb
+                                                     v__1726 11 10) == (0b00#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                     v__1726 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                        then
+                                          (do
+                                            let shamt_5_5_ : (BitVec 1) :=
+                                              (Sail.BitVec.extractLsb v__1726 12 12)
+                                            let shamt_4_0_ : (BitVec 5) :=
+                                              (Sail.BitVec.extractLsb v__1726 6 2)
+                                            let mapping13_ : (BitVec 3) :=
+                                              (Sail.BitVec.extractLsb v__1726 9 7)
+                                            let rsd := (encdec_creg_backwards mapping13_)
+                                            if ((← (do
+                                                 let shamt := (shamt_5_5_ +++ shamt_4_0_)
+                                                 ((pure ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) <&&> (do
+                                                   (currentlyEnabled Ext_Zca))))) : Bool)
+                                            then
+                                              (pure (some
+                                                  (let shamt := (shamt_5_5_ +++ shamt_4_0_)
+                                                  true)))
+                                            else (pure none))
+                                        else (pure none))) with
+                                      | .some result => (pure result)
+                                      | none =>
+                                        (do
+                                          match (← (do
+                                            let v__1722 := head_exp_
+                                            if (((let mapping14_ : (BitVec 3) :=
+                                                   (Sail.BitVec.extractLsb v__1722 9 7)
+                                                 (encdec_creg_backwards_matches mapping14_)) && (((Sail.BitVec.extractLsb
+                                                       v__1722 15 13) == (0b100#3 : (BitVec 3))) && (((Sail.BitVec.extractLsb
+                                                         v__1722 11 10) == (0b01#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                         v__1722 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                            then
+                                              (do
+                                                let shamt_5_5_ : (BitVec 1) :=
+                                                  (Sail.BitVec.extractLsb v__1722 12 12)
+                                                let shamt_4_0_ : (BitVec 5) :=
+                                                  (Sail.BitVec.extractLsb v__1722 6 2)
+                                                let mapping14_ : (BitVec 3) :=
+                                                  (Sail.BitVec.extractLsb v__1722 9 7)
+                                                let rsd := (encdec_creg_backwards mapping14_)
+                                                if ((← (do
+                                                     let shamt := (shamt_5_5_ +++ shamt_4_0_)
+                                                     ((pure ((xlen == 64) || ((BitVec.access shamt 5) == 0#1))) <&&> (do
+                                                       (currentlyEnabled Ext_Zca))))) : Bool)
+                                                then
+                                                  (pure (some
+                                                      (let shamt := (shamt_5_5_ +++ shamt_4_0_)
+                                                      true)))
+                                                else (pure none))
+                                            else (pure none))) with
+                                          | .some result => (pure result)
+                                          | none =>
+                                            (do
+                                              match (← (do
+                                                let v__1718 := head_exp_
+                                                if (((let mapping15_ : (BitVec 3) :=
+                                                       (Sail.BitVec.extractLsb v__1718 9 7)
+                                                     (encdec_creg_backwards_matches mapping15_)) && (((Sail.BitVec.extractLsb
+                                                           v__1718 15 13) == (0b100#3 : (BitVec 3))) && (((Sail.BitVec.extractLsb
+                                                             v__1718 11 10) == (0b10#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                             v__1718 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                then
+                                                  (do
+                                                    let mapping15_ : (BitVec 3) :=
+                                                      (Sail.BitVec.extractLsb v__1718 9 7)
+                                                    let imm_5_5_ : (BitVec 1) :=
+                                                      (Sail.BitVec.extractLsb v__1718 12 12)
+                                                    let imm_4_0_ : (BitVec 5) :=
+                                                      (Sail.BitVec.extractLsb v__1718 6 2)
+                                                    let rsd := (encdec_creg_backwards mapping15_)
+                                                    if ((← (do
+                                                         let imm := (imm_5_5_ +++ imm_4_0_)
+                                                         (currentlyEnabled Ext_Zca))) : Bool)
+                                                    then
+                                                      (pure (some
+                                                          (let imm := (imm_5_5_ +++ imm_4_0_)
+                                                          true)))
+                                                    else (pure none))
+                                                else (pure none))) with
+                                              | .some result => (pure result)
+                                              | none =>
+                                                (do
+                                                  match (← (do
+                                                    let v__1712 := head_exp_
+                                                    if (((let mapping17_ : (BitVec 3) :=
+                                                           (Sail.BitVec.extractLsb v__1712 4 2)
+                                                         let mapping16_ : (BitVec 3) :=
+                                                           (Sail.BitVec.extractLsb v__1712 9 7)
+                                                         ((encdec_creg_backwards_matches mapping16_) && (encdec_creg_backwards_matches
+                                                             mapping17_))) && (((Sail.BitVec.extractLsb
+                                                               v__1712 15 10) == (0b100011#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                 v__1712 6 5) == (0b00#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                 v__1712 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                    then
+                                                      (do
+                                                        let mapping17_ : (BitVec 3) :=
+                                                          (Sail.BitVec.extractLsb v__1712 4 2)
+                                                        let mapping16_ : (BitVec 3) :=
+                                                          (Sail.BitVec.extractLsb v__1712 9 7)
+                                                        match ((encdec_creg_backwards mapping16_), (encdec_creg_backwards
+                                                          mapping17_)) with
+                                                        | (rsd, rs2) =>
+                                                          (do
+                                                            if ((← (currentlyEnabled Ext_Zca)) : Bool)
+                                                            then (pure (some true))
+                                                            else (pure none)))
+                                                    else (pure none))) with
+                                                  | .some result => (pure result)
+                                                  | none =>
+                                                    (do
+                                                      match (← (do
+                                                        let v__1706 := head_exp_
+                                                        if (((let mapping19_ : (BitVec 3) :=
+                                                               (Sail.BitVec.extractLsb v__1706 4 2)
+                                                             let mapping18_ : (BitVec 3) :=
+                                                               (Sail.BitVec.extractLsb v__1706 9 7)
+                                                             ((encdec_creg_backwards_matches
+                                                                 mapping18_) && (encdec_creg_backwards_matches
+                                                                 mapping19_))) && (((Sail.BitVec.extractLsb
+                                                                   v__1706 15 10) == (0b100011#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                     v__1706 6 5) == (0b01#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                     v__1706 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                        then
+                                                          (do
+                                                            let mapping19_ : (BitVec 3) :=
+                                                              (Sail.BitVec.extractLsb v__1706 4 2)
+                                                            let mapping18_ : (BitVec 3) :=
+                                                              (Sail.BitVec.extractLsb v__1706 9 7)
+                                                            match ((encdec_creg_backwards mapping18_), (encdec_creg_backwards
+                                                              mapping19_)) with
+                                                            | (rsd, rs2) =>
+                                                              (do
+                                                                if ((← (currentlyEnabled Ext_Zca)) : Bool)
+                                                                then (pure (some true))
+                                                                else (pure none)))
+                                                        else (pure none))) with
+                                                      | .some result => (pure result)
+                                                      | none =>
+                                                        (do
+                                                          match (← (do
+                                                            let v__1700 := head_exp_
+                                                            if (((let mapping21_ : (BitVec 3) :=
+                                                                   (Sail.BitVec.extractLsb v__1700 4
+                                                                     2)
+                                                                 let mapping20_ : (BitVec 3) :=
+                                                                   (Sail.BitVec.extractLsb v__1700 9
+                                                                     7)
+                                                                 ((encdec_creg_backwards_matches
+                                                                     mapping20_) && (encdec_creg_backwards_matches
+                                                                     mapping21_))) && (((Sail.BitVec.extractLsb
+                                                                       v__1700 15 10) == (0b100011#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                         v__1700 6 5) == (0b10#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                         v__1700 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                            then
+                                                              (do
+                                                                let mapping21_ : (BitVec 3) :=
+                                                                  (Sail.BitVec.extractLsb v__1700 4
+                                                                    2)
+                                                                let mapping20_ : (BitVec 3) :=
+                                                                  (Sail.BitVec.extractLsb v__1700 9
+                                                                    7)
+                                                                match ((encdec_creg_backwards
+                                                                  mapping20_), (encdec_creg_backwards
+                                                                  mapping21_)) with
+                                                                | (rsd, rs2) =>
+                                                                  (do
+                                                                    if ((← (currentlyEnabled
+                                                                           Ext_Zca)) : Bool)
+                                                                    then (pure (some true))
+                                                                    else (pure none)))
+                                                            else (pure none))) with
+                                                          | .some result => (pure result)
+                                                          | none =>
+                                                            (do
+                                                              match (← (do
+                                                                let v__1694 := head_exp_
+                                                                if (((let mapping23_ : (BitVec 3) :=
+                                                                       (Sail.BitVec.extractLsb
+                                                                         v__1694 4 2)
+                                                                     let mapping22_ : (BitVec 3) :=
+                                                                       (Sail.BitVec.extractLsb
+                                                                         v__1694 9 7)
+                                                                     ((encdec_creg_backwards_matches
+                                                                         mapping22_) && (encdec_creg_backwards_matches
+                                                                         mapping23_))) && (((Sail.BitVec.extractLsb
+                                                                           v__1694 15 10) == (0b100011#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                             v__1694 6 5) == (0b11#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                             v__1694 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                                then
+                                                                  (do
+                                                                    let mapping23_ : (BitVec 3) :=
+                                                                      (Sail.BitVec.extractLsb
+                                                                        v__1694 4 2)
+                                                                    let mapping22_ : (BitVec 3) :=
+                                                                      (Sail.BitVec.extractLsb
+                                                                        v__1694 9 7)
+                                                                    match ((encdec_creg_backwards
+                                                                      mapping22_), (encdec_creg_backwards
+                                                                      mapping23_)) with
+                                                                    | (rsd, rs2) =>
+                                                                      (do
+                                                                        if ((← (currentlyEnabled
+                                                                               Ext_Zca)) : Bool)
+                                                                        then (pure (some true))
+                                                                        else (pure none)))
+                                                                else (pure none))) with
+                                                              | .some result => (pure result)
+                                                              | none =>
+                                                                (do
+                                                                  match (← (do
+                                                                    let v__1688 := head_exp_
+                                                                    if (((let mapping25_ : (BitVec 3) :=
+                                                                           (Sail.BitVec.extractLsb
+                                                                             v__1688 4 2)
+                                                                         let mapping24_ : (BitVec 3) :=
+                                                                           (Sail.BitVec.extractLsb
+                                                                             v__1688 9 7)
+                                                                         ((encdec_creg_backwards_matches
+                                                                             mapping24_) && (encdec_creg_backwards_matches
+                                                                             mapping25_))) && (((Sail.BitVec.extractLsb
+                                                                               v__1688 15 10) == (0b100111#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                                 v__1688 6 5) == (0b00#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                                 v__1688 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                                    then
+                                                                      (do
+                                                                        let mapping25_ : (BitVec 3) :=
+                                                                          (Sail.BitVec.extractLsb
+                                                                            v__1688 4 2)
+                                                                        let mapping24_ : (BitVec 3) :=
+                                                                          (Sail.BitVec.extractLsb
+                                                                            v__1688 9 7)
+                                                                        match ((encdec_creg_backwards
+                                                                          mapping24_), (encdec_creg_backwards
+                                                                          mapping25_)) with
+                                                                        | (rsd, rs2) =>
+                                                                          (do
+                                                                            if ((←((pure (xlen == 64)) <&&> (do
+                                                                                 (currentlyEnabled
+                                                                                   Ext_Zca)))) : Bool)
+                                                                            then (pure (some true))
+                                                                            else (pure none)))
+                                                                    else (pure none))) with
+                                                                  | .some result => (pure result)
+                                                                  | none =>
+                                                                    (do
+                                                                      match (← (do
+                                                                        let v__1682 := head_exp_
+                                                                        if (((let mapping27_ : (BitVec 3) :=
+                                                                               (Sail.BitVec.extractLsb
+                                                                                 v__1682 4 2)
+                                                                             let mapping26_ : (BitVec 3) :=
+                                                                               (Sail.BitVec.extractLsb
+                                                                                 v__1682 9 7)
+                                                                             ((encdec_creg_backwards_matches
+                                                                                 mapping26_) && (encdec_creg_backwards_matches
+                                                                                 mapping27_))) && (((Sail.BitVec.extractLsb
+                                                                                   v__1682 15 10) == (0b100111#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb
+                                                                                     v__1682 6 5) == (0b01#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb
+                                                                                     v__1682 1 0) == (0b01#2 : (BitVec 2)))))) : Bool)
+                                                                        then
+                                                                          (do
+                                                                            let mapping27_ : (BitVec 3) :=
+                                                                              (Sail.BitVec.extractLsb
+                                                                                v__1682 4 2)
+                                                                            let mapping26_ : (BitVec 3) :=
+                                                                              (Sail.BitVec.extractLsb
+                                                                                v__1682 9 7)
+                                                                            match ((encdec_creg_backwards
+                                                                              mapping26_), (encdec_creg_backwards
+                                                                              mapping27_)) with
+                                                                            | (rsd, rs2) =>
+                                                                              (do
+                                                                                if ((←((pure (xlen == 64)) <&&> (do
+                                                                                     (currentlyEnabled
+                                                                                       Ext_Zca)))) : Bool)
+                                                                                then
+                                                                                  (pure (some true))
+                                                                                else (pure none)))
+                                                                        else (pure none))) with
+                                                                      | .some result =>
+                                                                        (pure result)
+                                                                      | none =>
+                                                                        (do
+                                                                          match (← (do
+                                                                            let v__1676 := head_exp_
+                                                                            if (((← (do
+                                                                                   let imm_9_9_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1676 8 8)
+                                                                                   let imm_8_7_ : (BitVec 2) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1676 10 9)
+                                                                                   let imm_6_6_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1676 6 6)
+                                                                                   let imm_5_5_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1676 7 7)
+                                                                                   let imm_4_4_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1676 2 2)
+                                                                                   let imm_3_3_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1676 11 11)
+                                                                                   let imm_2_0_ : (BitVec 3) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1676 5 3)
+                                                                                   let imm_10_10_ : (BitVec 1) :=
+                                                                                     (Sail.BitVec.extractLsb
+                                                                                       v__1676 12 12)
+                                                                                   let imm :=
+                                                                                     (((((((imm_10_10_ +++ imm_9_9_) +++ imm_8_7_) +++ imm_6_6_) +++ imm_5_5_) +++ imm_4_4_) +++ imm_3_3_) +++ imm_2_0_)
+                                                                                   (currentlyEnabled
+                                                                                     Ext_Zca))) && (((Sail.BitVec.extractLsb
+                                                                                       v__1676 15 13) == (0b101#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                       v__1676 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
+                                                                            then
+                                                                              (let imm_9_9_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1676 8 8)
+                                                                              let imm_8_7_ : (BitVec 2) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1676 10 9)
+                                                                              let imm_6_6_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1676 6 6)
+                                                                              let imm_5_5_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1676 7 7)
+                                                                              let imm_4_4_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1676 2 2)
+                                                                              let imm_3_3_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1676 11 11)
+                                                                              let imm_2_0_ : (BitVec 3) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1676 5 3)
+                                                                              let imm_10_10_ : (BitVec 1) :=
+                                                                                (Sail.BitVec.extractLsb
+                                                                                  v__1676 12 12)
+                                                                              (pure (some
+                                                                                  (let imm :=
+                                                                                    (((((((imm_10_10_ +++ imm_9_9_) +++ imm_8_7_) +++ imm_6_6_) +++ imm_5_5_) +++ imm_4_4_) +++ imm_3_3_) +++ imm_2_0_)
+                                                                                  true))))
+                                                                            else
+                                                                            (do
+                                                                            if (((let mapping28_ : (BitVec 3) :=
+                                                                                   (Sail.BitVec.extractLsb
+                                                                                     v__1676 9 7)
+                                                                                 (encdec_creg_backwards_matches
+                                                                                   mapping28_)) && (((Sail.BitVec.extractLsb
+                                                                                       v__1676 15 13) == (0b110#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                       v__1676 1 0) == (0b01#2 : (BitVec 2))))) : Bool)
+                                                                            then
+                                                                              (do
+                                                                                let mapping28_ : (BitVec 3) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1676 9 7)
+                                                                                let imm_7_7_ : (BitVec 1) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1676 12 12)
+                                                                                let imm_6_5_ : (BitVec 2) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1676 6 5)
+                                                                                let imm_4_4_ : (BitVec 1) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1676 2 2)
+                                                                                let imm_3_2_ : (BitVec 2) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1676 11 10)
+                                                                                let imm_1_0_ : (BitVec 2) :=
+                                                                                  (Sail.BitVec.extractLsb
+                                                                                    v__1676 4 3)
+                                                                                let rs :=
+                                                                                  (encdec_creg_backwards
+                                                                                    mapping28_)
+                                                                                if ((← (do
+                                                                                     let imm :=
+                                                                                       ((((imm_7_7_ +++ imm_6_5_) +++ imm_4_4_) +++ imm_3_2_) +++ imm_1_0_)
+                                                                                     (currentlyEnabled
+                                                                                       Ext_Zca))) : Bool)
+                                                                                then
+                                                                                  (pure (some
+                                                                                      (let imm :=
+                                                                                        ((((imm_7_7_ +++ imm_6_5_) +++ imm_4_4_) +++ imm_3_2_) +++ imm_1_0_)
+                                                                                      true)))
+                                                                                else (pure none))
+                                                                            else (pure none)))) with
+                                                                          | .some result =>
+                                                                            (pure result)
+                                                                          | none =>
+                                                                            (do
+                                                                              match (← (do
+                                                                                let v__1673 :=
+                                                                                  head_exp_
+                                                                                if (((let mapping29_ : (BitVec 3) :=
+                                                                                       (Sail.BitVec.extractLsb
+                                                                                         v__1673 9 7)
+                                                                                     (encdec_creg_backwards_matches
+                                                                                       mapping29_)) && (((Sail.BitVec.extractLsb
+                                                                                           v__1673
+                                                                                           15 13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                           v__1673 1
+                                                                                           0) == (0b01#2 : (BitVec 2))))) : Bool)
+                                                                                then
+                                                                                  (do
+                                                                                    let mapping29_ : (BitVec 3) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1673 9 7)
+                                                                                    let imm_7_7_ : (BitVec 1) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1673 12
+                                                                                        12)
+                                                                                    let imm_6_5_ : (BitVec 2) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1673 6 5)
+                                                                                    let imm_4_4_ : (BitVec 1) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1673 2 2)
+                                                                                    let imm_3_2_ : (BitVec 2) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1673 11
+                                                                                        10)
+                                                                                    let imm_1_0_ : (BitVec 2) :=
+                                                                                      (Sail.BitVec.extractLsb
+                                                                                        v__1673 4 3)
+                                                                                    let rs :=
+                                                                                      (encdec_creg_backwards
+                                                                                        mapping29_)
+                                                                                    if ((← (do
+                                                                                         let imm :=
+                                                                                           ((((imm_7_7_ +++ imm_6_5_) +++ imm_4_4_) +++ imm_3_2_) +++ imm_1_0_)
+                                                                                         (currentlyEnabled
+                                                                                           Ext_Zca))) : Bool)
+                                                                                    then
+                                                                                      (pure (some
+                                                                                          (let imm :=
+                                                                                            ((((imm_7_7_ +++ imm_6_5_) +++ imm_4_4_) +++ imm_3_2_) +++ imm_1_0_)
+                                                                                          true)))
+                                                                                    else (pure none))
+                                                                                else (pure none))) with
+                                                                              | .some result =>
+                                                                                (pure result)
+                                                                              | none =>
+                                                                                (do
+                                                                                  match (← (do
+                                                                                    let v__1670 :=
+                                                                                      head_exp_
+                                                                                    if (((let mapping30_ : (BitVec 5) :=
+                                                                                           (Sail.BitVec.extractLsb
+                                                                                             v__1670
+                                                                                             11 7)
+                                                                                         (encdec_reg_backwards_matches
+                                                                                           mapping30_)) && (((Sail.BitVec.extractLsb
+                                                                                               v__1670
+                                                                                               15 13) == (0b000#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                               v__1670
+                                                                                               1 0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                    then
+                                                                                      (do
+                                                                                        let shamt_5_5_ : (BitVec 1) :=
+                                                                                          (Sail.BitVec.extractLsb
+                                                                                            v__1670
+                                                                                            12 12)
+                                                                                        let shamt_4_0_ : (BitVec 5) :=
+                                                                                          (Sail.BitVec.extractLsb
+                                                                                            v__1670
+                                                                                            6 2)
+                                                                                        let mapping30_ : (BitVec 5) :=
+                                                                                          (Sail.BitVec.extractLsb
+                                                                                            v__1670
+                                                                                            11 7)
+                                                                                        let rsd ← do
+                                                                                          (encdec_reg_backwards
+                                                                                            mapping30_)
+                                                                                        if ((← (do
+                                                                                             let shamt :=
+                                                                                               (shamt_5_5_ +++ shamt_4_0_)
+                                                                                             ((pure ((xlen == 64) || ((BitVec.access
+                                                                                                     shamt
+                                                                                                     5) == 0#1))) <&&> (do
+                                                                                               (currentlyEnabled
+                                                                                                 Ext_Zca))))) : Bool)
+                                                                                        then
+                                                                                          (pure (some
+                                                                                              (let shamt :=
+                                                                                                (shamt_5_5_ +++ shamt_4_0_)
+                                                                                              true)))
+                                                                                        else
+                                                                                          (pure none))
+                                                                                    else (pure none))) with
+                                                                                  | .some result =>
+                                                                                    (pure result)
+                                                                                  | none =>
+                                                                                    (do
+                                                                                      match (← (do
+                                                                                        let v__1667 :=
+                                                                                          head_exp_
+                                                                                        if (((let mapping31_ : (BitVec 5) :=
+                                                                                               (Sail.BitVec.extractLsb
+                                                                                                 v__1667
+                                                                                                 11
+                                                                                                 7)
+                                                                                             (encdec_reg_backwards_matches
+                                                                                               mapping31_)) && (((Sail.BitVec.extractLsb
+                                                                                                   v__1667
+                                                                                                   15
+                                                                                                   13) == (0b010#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                   v__1667
+                                                                                                   1
+                                                                                                   0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                        then
+                                                                                          (do
+                                                                                            let uimm_5_4_ : (BitVec 2) :=
+                                                                                              (Sail.BitVec.extractLsb
+                                                                                                v__1667
+                                                                                                3 2)
+                                                                                            let uimm_3_3_ : (BitVec 1) :=
+                                                                                              (Sail.BitVec.extractLsb
+                                                                                                v__1667
+                                                                                                12
+                                                                                                12)
+                                                                                            let uimm_2_0_ : (BitVec 3) :=
+                                                                                              (Sail.BitVec.extractLsb
+                                                                                                v__1667
+                                                                                                6 4)
+                                                                                            let mapping31_ : (BitVec 5) :=
+                                                                                              (Sail.BitVec.extractLsb
+                                                                                                v__1667
+                                                                                                11 7)
+                                                                                            let rd ← do
+                                                                                              (encdec_reg_backwards
+                                                                                                mapping31_)
+                                                                                            if ((← (do
+                                                                                                 let uimm :=
+                                                                                                   ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
+                                                                                                 ((pure (bne
+                                                                                                     rd
+                                                                                                     zreg)) <&&> (do
+                                                                                                   (currentlyEnabled
+                                                                                                     Ext_Zca))))) : Bool)
+                                                                                            then
+                                                                                              (pure (some
+                                                                                                  (let uimm :=
+                                                                                                    ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
+                                                                                                  true)))
+                                                                                            else
+                                                                                              (pure none))
+                                                                                        else
+                                                                                          (pure none))) with
+                                                                                      | .some result =>
+                                                                                        (pure result)
+                                                                                      | none =>
+                                                                                        (do
+                                                                                          match (← (do
+                                                                                            let v__1664 :=
+                                                                                              head_exp_
+                                                                                            if (((let mapping32_ : (BitVec 5) :=
+                                                                                                   (Sail.BitVec.extractLsb
+                                                                                                     v__1664
+                                                                                                     11
+                                                                                                     7)
+                                                                                                 (encdec_reg_backwards_matches
+                                                                                                   mapping32_)) && (((Sail.BitVec.extractLsb
+                                                                                                       v__1664
+                                                                                                       15
+                                                                                                       13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                       v__1664
+                                                                                                       1
+                                                                                                       0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                            then
+                                                                                              (do
+                                                                                                let uimm_5_3_ : (BitVec 3) :=
+                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                    v__1664
+                                                                                                    4
+                                                                                                    2)
+                                                                                                let uimm_2_2_ : (BitVec 1) :=
+                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                    v__1664
+                                                                                                    12
+                                                                                                    12)
+                                                                                                let uimm_1_0_ : (BitVec 2) :=
+                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                    v__1664
+                                                                                                    6
+                                                                                                    5)
+                                                                                                let mapping32_ : (BitVec 5) :=
+                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                    v__1664
+                                                                                                    11
+                                                                                                    7)
+                                                                                                let rd ← do
+                                                                                                  (encdec_reg_backwards
+                                                                                                    mapping32_)
+                                                                                                if ((← (do
+                                                                                                     let uimm :=
+                                                                                                       ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
+                                                                                                     ((pure (bne
+                                                                                                         rd
+                                                                                                         zreg)) <&&> (do
+                                                                                                       ((pure (xlen == 64)) <&&> (do
+                                                                                                         (currentlyEnabled
+                                                                                                           Ext_Zca))))))) : Bool)
+                                                                                                then
+                                                                                                  (pure (some
+                                                                                                      (let uimm :=
+                                                                                                        ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
+                                                                                                      true)))
+                                                                                                else
+                                                                                                  (pure none))
+                                                                                            else
+                                                                                              (pure none))) with
+                                                                                          | .some result =>
+                                                                                            (pure result)
+                                                                                          | none =>
+                                                                                            (do
+                                                                                              match (← (do
+                                                                                                let v__1661 :=
+                                                                                                  head_exp_
+                                                                                                if (((let mapping33_ : (BitVec 5) :=
+                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                         v__1661
+                                                                                                         6
+                                                                                                         2)
+                                                                                                     (encdec_reg_backwards_matches
+                                                                                                       mapping33_)) && (((Sail.BitVec.extractLsb
+                                                                                                           v__1661
+                                                                                                           15
+                                                                                                           13) == (0b110#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                           v__1661
+                                                                                                           1
+                                                                                                           0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                then
+                                                                                                  (do
+                                                                                                    let uimm_5_4_ : (BitVec 2) :=
+                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                        v__1661
+                                                                                                        8
+                                                                                                        7)
+                                                                                                    let uimm_3_0_ : (BitVec 4) :=
+                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                        v__1661
+                                                                                                        12
+                                                                                                        9)
+                                                                                                    let mapping33_ : (BitVec 5) :=
+                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                        v__1661
+                                                                                                        6
+                                                                                                        2)
+                                                                                                    let rs2 ← do
+                                                                                                      (encdec_reg_backwards
+                                                                                                        mapping33_)
+                                                                                                    if ((← (do
+                                                                                                         let uimm :=
+                                                                                                           (uimm_5_4_ +++ uimm_3_0_)
+                                                                                                         (currentlyEnabled
+                                                                                                           Ext_Zca))) : Bool)
+                                                                                                    then
+                                                                                                      (pure (some
+                                                                                                          (let uimm :=
+                                                                                                            (uimm_5_4_ +++ uimm_3_0_)
+                                                                                                          true)))
+                                                                                                    else
+                                                                                                      (pure none))
+                                                                                                else
+                                                                                                  (pure none))) with
+                                                                                              | .some result =>
+                                                                                                (pure result)
+                                                                                              | none =>
+                                                                                                (do
+                                                                                                  match (← (do
+                                                                                                    let v__1658 :=
+                                                                                                      head_exp_
+                                                                                                    if (((let mapping34_ : (BitVec 5) :=
+                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                             v__1658
+                                                                                                             6
+                                                                                                             2)
+                                                                                                         (encdec_reg_backwards_matches
+                                                                                                           mapping34_)) && (((Sail.BitVec.extractLsb
+                                                                                                               v__1658
+                                                                                                               15
+                                                                                                               13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                               v__1658
+                                                                                                               1
+                                                                                                               0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                    then
+                                                                                                      (do
+                                                                                                        let uimm_5_3_ : (BitVec 3) :=
+                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                            v__1658
+                                                                                                            9
+                                                                                                            7)
+                                                                                                        let uimm_2_0_ : (BitVec 3) :=
+                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                            v__1658
+                                                                                                            12
+                                                                                                            10)
+                                                                                                        let mapping34_ : (BitVec 5) :=
+                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                            v__1658
+                                                                                                            6
+                                                                                                            2)
+                                                                                                        let rs2 ← do
+                                                                                                          (encdec_reg_backwards
+                                                                                                            mapping34_)
+                                                                                                        if ((← (do
+                                                                                                             let uimm :=
+                                                                                                               (uimm_5_3_ +++ uimm_2_0_)
+                                                                                                             ((pure (xlen == 64)) <&&> (do
+                                                                                                               (currentlyEnabled
+                                                                                                                 Ext_Zca))))) : Bool)
+                                                                                                        then
+                                                                                                          (pure (some
+                                                                                                              (let uimm :=
+                                                                                                                (uimm_5_3_ +++ uimm_2_0_)
+                                                                                                              true)))
+                                                                                                        else
+                                                                                                          (pure none))
+                                                                                                    else
+                                                                                                      (pure none))) with
+                                                                                                  | .some result =>
+                                                                                                    (pure result)
+                                                                                                  | none =>
+                                                                                                    (do
+                                                                                                      match (← (do
+                                                                                                        let v__1653 :=
+                                                                                                          head_exp_
+                                                                                                        if (((let mapping35_ : (BitVec 5) :=
+                                                                                                               (Sail.BitVec.extractLsb
+                                                                                                                 v__1653
+                                                                                                                 11
+                                                                                                                 7)
+                                                                                                             (encdec_reg_backwards_matches
+                                                                                                               mapping35_)) && (((Sail.BitVec.extractLsb
+                                                                                                                   v__1653
+                                                                                                                   15
+                                                                                                                   12) == (0x8#4 : (BitVec 4))) && ((Sail.BitVec.extractLsb
+                                                                                                                   v__1653
+                                                                                                                   6
+                                                                                                                   0) == (0b0000010#7 : (BitVec 7))))) : Bool)
+                                                                                                        then
+                                                                                                          (do
+                                                                                                            let mapping35_ : (BitVec 5) :=
+                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                v__1653
+                                                                                                                11
+                                                                                                                7)
+                                                                                                            let rs1 ← do
+                                                                                                              (encdec_reg_backwards
+                                                                                                                mapping35_)
+                                                                                                            if ((←((pure (bne
+                                                                                                                   rs1
+                                                                                                                   zreg)) <&&> (do
+                                                                                                                 (currentlyEnabled
+                                                                                                                   Ext_Zca)))) : Bool)
+                                                                                                            then
+                                                                                                              (pure (some
+                                                                                                                  true))
+                                                                                                            else
+                                                                                                              (pure none))
+                                                                                                        else
+                                                                                                          (pure none))) with
+                                                                                                      | .some result =>
+                                                                                                        (pure result)
+                                                                                                      | none =>
+                                                                                                        (do
+                                                                                                          match (← (do
+                                                                                                            let v__1648 :=
+                                                                                                              head_exp_
+                                                                                                            if (((let mapping36_ : (BitVec 5) :=
+                                                                                                                   (Sail.BitVec.extractLsb
+                                                                                                                     v__1648
+                                                                                                                     11
+                                                                                                                     7)
+                                                                                                                 (encdec_reg_backwards_matches
+                                                                                                                   mapping36_)) && (((Sail.BitVec.extractLsb
+                                                                                                                       v__1648
+                                                                                                                       15
+                                                                                                                       12) == (0x9#4 : (BitVec 4))) && ((Sail.BitVec.extractLsb
+                                                                                                                       v__1648
+                                                                                                                       6
+                                                                                                                       0) == (0b0000010#7 : (BitVec 7))))) : Bool)
+                                                                                                            then
+                                                                                                              (do
+                                                                                                                let mapping36_ : (BitVec 5) :=
+                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                    v__1648
+                                                                                                                    11
+                                                                                                                    7)
+                                                                                                                let rs1 ← do
+                                                                                                                  (encdec_reg_backwards
+                                                                                                                    mapping36_)
+                                                                                                                if ((←((pure (bne
+                                                                                                                       rs1
+                                                                                                                       zreg)) <&&> (do
+                                                                                                                     (currentlyEnabled
+                                                                                                                       Ext_Zca)))) : Bool)
+                                                                                                                then
+                                                                                                                  (pure (some
+                                                                                                                      true))
+                                                                                                                else
+                                                                                                                  (pure none))
+                                                                                                            else
+                                                                                                              (pure none))) with
+                                                                                                          | .some result =>
+                                                                                                            (pure result)
+                                                                                                          | none =>
+                                                                                                            (do
+                                                                                                              match (← (do
+                                                                                                                let v__1644 :=
+                                                                                                                  head_exp_
+                                                                                                                if (((let mapping38_ : (BitVec 5) :=
+                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                         v__1644
+                                                                                                                         6
+                                                                                                                         2)
+                                                                                                                     let mapping37_ : (BitVec 5) :=
+                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                         v__1644
+                                                                                                                         11
+                                                                                                                         7)
+                                                                                                                     ((encdec_reg_backwards_matches
+                                                                                                                         mapping37_) && (encdec_reg_backwards_matches
+                                                                                                                         mapping38_))) && (((Sail.BitVec.extractLsb
+                                                                                                                           v__1644
+                                                                                                                           15
+                                                                                                                           12) == (0x8#4 : (BitVec 4))) && ((Sail.BitVec.extractLsb
+                                                                                                                           v__1644
+                                                                                                                           1
+                                                                                                                           0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                then
+                                                                                                                  (do
+                                                                                                                    let mapping38_ : (BitVec 5) :=
+                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                        v__1644
+                                                                                                                        6
+                                                                                                                        2)
+                                                                                                                    let mapping37_ : (BitVec 5) :=
+                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                        v__1644
+                                                                                                                        11
+                                                                                                                        7)
+                                                                                                                    match ((← (encdec_reg_backwards
+                                                                                                                        mapping37_)), (← (encdec_reg_backwards
+                                                                                                                        mapping38_))) with
+                                                                                                                    | (rd, rs2) =>
+                                                                                                                      (do
+                                                                                                                        if ((←((pure (bne
+                                                                                                                               rs2
+                                                                                                                               zreg)) <&&> (do
+                                                                                                                             (currentlyEnabled
+                                                                                                                               Ext_Zca)))) : Bool)
+                                                                                                                        then
+                                                                                                                          (pure (some
+                                                                                                                              true))
+                                                                                                                        else
+                                                                                                                          (pure none)))
+                                                                                                                else
+                                                                                                                  (pure none))) with
+                                                                                                              | .some result =>
+                                                                                                                (pure result)
+                                                                                                              | none =>
+                                                                                                                (do
+                                                                                                                  match (← (do
+                                                                                                                    let v__1636 :=
+                                                                                                                      head_exp_
+                                                                                                                    if (((← (currentlyEnabled
+                                                                                                                             Ext_Zca)) && (v__1636 == (0x9002#16 : (BitVec 16)))) : Bool)
+                                                                                                                    then
+                                                                                                                      (pure (some
+                                                                                                                          true))
+                                                                                                                    else
+                                                                                                                    (do
+                                                                                                                    if (((let mapping40_ : (BitVec 5) :=
+                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                             v__1636
+                                                                                                                             6
+                                                                                                                             2)
+                                                                                                                         let mapping39_ : (BitVec 5) :=
+                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                             v__1636
+                                                                                                                             11
+                                                                                                                             7)
+                                                                                                                         ((encdec_reg_backwards_matches
+                                                                                                                             mapping39_) && (encdec_reg_backwards_matches
+                                                                                                                             mapping40_))) && (((Sail.BitVec.extractLsb
+                                                                                                                               v__1636
+                                                                                                                               15
+                                                                                                                               12) == (0x9#4 : (BitVec 4))) && ((Sail.BitVec.extractLsb
+                                                                                                                               v__1636
+                                                                                                                               1
+                                                                                                                               0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                    then
+                                                                                                                      (do
+                                                                                                                        let mapping40_ : (BitVec 5) :=
+                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                            v__1636
+                                                                                                                            6
+                                                                                                                            2)
+                                                                                                                        let mapping39_ : (BitVec 5) :=
+                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                            v__1636
+                                                                                                                            11
+                                                                                                                            7)
+                                                                                                                        match ((← (encdec_reg_backwards
+                                                                                                                            mapping39_)), (← (encdec_reg_backwards
+                                                                                                                            mapping40_))) with
+                                                                                                                        | (rsd, rs2) =>
+                                                                                                                          (do
+                                                                                                                            if ((←((pure (bne
+                                                                                                                                   rs2
+                                                                                                                                   zreg)) <&&> (do
+                                                                                                                                 (currentlyEnabled
+                                                                                                                                   Ext_Zca)))) : Bool)
+                                                                                                                            then
+                                                                                                                              (pure (some
+                                                                                                                                  true))
+                                                                                                                            else
+                                                                                                                              (pure none)))
+                                                                                                                    else
+                                                                                                                      (pure none)))) with
+                                                                                                                  | .some result =>
+                                                                                                                    (pure result)
+                                                                                                                  | none =>
+                                                                                                                    (do
+                                                                                                                      match (← (do
+                                                                                                                        let v__1633 :=
+                                                                                                                          head_exp_
+                                                                                                                        if (((let mapping41_ : (BitVec 5) :=
+                                                                                                                               (Sail.BitVec.extractLsb
+                                                                                                                                 v__1633
+                                                                                                                                 11
+                                                                                                                                 7)
+                                                                                                                             (encdec_freg_backwards_matches
+                                                                                                                               mapping41_)) && (((Sail.BitVec.extractLsb
+                                                                                                                                   v__1633
+                                                                                                                                   15
+                                                                                                                                   13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                   v__1633
+                                                                                                                                   1
+                                                                                                                                   0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                        then
+                                                                                                                          (do
+                                                                                                                            let uimm_5_4_ : (BitVec 2) :=
+                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                v__1633
+                                                                                                                                3
+                                                                                                                                2)
+                                                                                                                            let uimm_3_3_ : (BitVec 1) :=
+                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                v__1633
+                                                                                                                                12
+                                                                                                                                12)
+                                                                                                                            let uimm_2_0_ : (BitVec 3) :=
+                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                v__1633
+                                                                                                                                6
+                                                                                                                                4)
+                                                                                                                            let mapping41_ : (BitVec 5) :=
+                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                v__1633
+                                                                                                                                11
+                                                                                                                                7)
+                                                                                                                            let rd :=
+                                                                                                                              (encdec_freg_backwards
+                                                                                                                                mapping41_)
+                                                                                                                            if ((← (do
+                                                                                                                                 let uimm :=
+                                                                                                                                   ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
+                                                                                                                                 (currentlyEnabled
+                                                                                                                                   Ext_Zcf))) : Bool)
+                                                                                                                            then
+                                                                                                                              (pure (some
+                                                                                                                                  (let uimm :=
+                                                                                                                                    ((uimm_5_4_ +++ uimm_3_3_) +++ uimm_2_0_)
+                                                                                                                                  true)))
+                                                                                                                            else
+                                                                                                                              (pure none))
+                                                                                                                        else
+                                                                                                                          (pure none))) with
+                                                                                                                      | .some result =>
+                                                                                                                        (pure result)
+                                                                                                                      | none =>
+                                                                                                                        (do
+                                                                                                                          match (← (do
+                                                                                                                            let v__1630 :=
+                                                                                                                              head_exp_
+                                                                                                                            if (((let mapping42_ : (BitVec 5) :=
+                                                                                                                                   (Sail.BitVec.extractLsb
+                                                                                                                                     v__1630
+                                                                                                                                     6
+                                                                                                                                     2)
+                                                                                                                                 (encdec_freg_backwards_matches
+                                                                                                                                   mapping42_)) && (((Sail.BitVec.extractLsb
+                                                                                                                                       v__1630
+                                                                                                                                       15
+                                                                                                                                       13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                       v__1630
+                                                                                                                                       1
+                                                                                                                                       0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                            then
+                                                                                                                              (do
+                                                                                                                                let uimm_5_4_ : (BitVec 2) :=
+                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                    v__1630
+                                                                                                                                    8
+                                                                                                                                    7)
+                                                                                                                                let uimm_3_0_ : (BitVec 4) :=
+                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                    v__1630
+                                                                                                                                    12
+                                                                                                                                    9)
+                                                                                                                                let mapping42_ : (BitVec 5) :=
+                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                    v__1630
+                                                                                                                                    6
+                                                                                                                                    2)
+                                                                                                                                let rs2 :=
+                                                                                                                                  (encdec_freg_backwards
+                                                                                                                                    mapping42_)
+                                                                                                                                if ((← (do
+                                                                                                                                     let uimm :=
+                                                                                                                                       (uimm_5_4_ +++ uimm_3_0_)
+                                                                                                                                     (currentlyEnabled
+                                                                                                                                       Ext_Zcf))) : Bool)
+                                                                                                                                then
+                                                                                                                                  (pure (some
+                                                                                                                                      (let uimm :=
+                                                                                                                                        (uimm_5_4_ +++ uimm_3_0_)
+                                                                                                                                      true)))
+                                                                                                                                else
+                                                                                                                                  (pure none))
+                                                                                                                            else
+                                                                                                                              (pure none))) with
+                                                                                                                          | .some result =>
+                                                                                                                            (pure result)
+                                                                                                                          | none =>
+                                                                                                                            (do
+                                                                                                                              match (← (do
+                                                                                                                                let v__1627 :=
+                                                                                                                                  head_exp_
+                                                                                                                                if (((let mapping44_ : (BitVec 3) :=
+                                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                                         v__1627
+                                                                                                                                         4
+                                                                                                                                         2)
+                                                                                                                                     let mapping43_ : (BitVec 3) :=
+                                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                                         v__1627
+                                                                                                                                         9
+                                                                                                                                         7)
+                                                                                                                                     ((encdec_creg_backwards_matches
+                                                                                                                                         mapping43_) && (encdec_cfreg_backwards_matches
+                                                                                                                                         mapping44_))) && (((Sail.BitVec.extractLsb
+                                                                                                                                           v__1627
+                                                                                                                                           15
+                                                                                                                                           13) == (0b011#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                           v__1627
+                                                                                                                                           1
+                                                                                                                                           0) == (0b00#2 : (BitVec 2))))) : Bool)
+                                                                                                                                then
+                                                                                                                                  (do
+                                                                                                                                    let uimm_4_4_ : (BitVec 1) :=
+                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                        v__1627
+                                                                                                                                        5
+                                                                                                                                        5)
+                                                                                                                                    let uimm_3_1_ : (BitVec 3) :=
+                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                        v__1627
+                                                                                                                                        12
+                                                                                                                                        10)
+                                                                                                                                    let uimm_0_0_ : (BitVec 1) :=
+                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                        v__1627
+                                                                                                                                        6
+                                                                                                                                        6)
+                                                                                                                                    let mapping44_ : (BitVec 3) :=
+                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                        v__1627
+                                                                                                                                        4
+                                                                                                                                        2)
+                                                                                                                                    let mapping43_ : (BitVec 3) :=
+                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                        v__1627
+                                                                                                                                        9
+                                                                                                                                        7)
+                                                                                                                                    match ((encdec_creg_backwards
+                                                                                                                                      mapping43_), (encdec_cfreg_backwards
+                                                                                                                                      mapping44_)) with
+                                                                                                                                    | (rs1, rd) =>
+                                                                                                                                      (do
+                                                                                                                                        if ((← (do
+                                                                                                                                             let uimm :=
+                                                                                                                                               ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                                                                                                                                             (currentlyEnabled
+                                                                                                                                               Ext_Zcf))) : Bool)
+                                                                                                                                        then
+                                                                                                                                          (pure (some
+                                                                                                                                              (let uimm :=
+                                                                                                                                                ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                                                                                                                                              true)))
+                                                                                                                                        else
+                                                                                                                                          (pure none)))
+                                                                                                                                else
+                                                                                                                                  (pure none))) with
+                                                                                                                              | .some result =>
+                                                                                                                                (pure result)
+                                                                                                                              | none =>
+                                                                                                                                (do
+                                                                                                                                  match (← (do
+                                                                                                                                    let v__1624 :=
+                                                                                                                                      head_exp_
+                                                                                                                                    if (((let mapping46_ : (BitVec 3) :=
+                                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                                             v__1624
+                                                                                                                                             4
+                                                                                                                                             2)
+                                                                                                                                         let mapping45_ : (BitVec 3) :=
+                                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                                             v__1624
+                                                                                                                                             9
+                                                                                                                                             7)
+                                                                                                                                         ((encdec_creg_backwards_matches
+                                                                                                                                             mapping45_) && (encdec_cfreg_backwards_matches
+                                                                                                                                             mapping46_))) && (((Sail.BitVec.extractLsb
+                                                                                                                                               v__1624
+                                                                                                                                               15
+                                                                                                                                               13) == (0b111#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                               v__1624
+                                                                                                                                               1
+                                                                                                                                               0) == (0b00#2 : (BitVec 2))))) : Bool)
+                                                                                                                                    then
+                                                                                                                                      (do
+                                                                                                                                        let uimm_4_4_ : (BitVec 1) :=
+                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                            v__1624
+                                                                                                                                            5
+                                                                                                                                            5)
+                                                                                                                                        let uimm_3_1_ : (BitVec 3) :=
+                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                            v__1624
+                                                                                                                                            12
+                                                                                                                                            10)
+                                                                                                                                        let uimm_0_0_ : (BitVec 1) :=
+                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                            v__1624
+                                                                                                                                            6
+                                                                                                                                            6)
+                                                                                                                                        let mapping46_ : (BitVec 3) :=
+                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                            v__1624
+                                                                                                                                            4
+                                                                                                                                            2)
+                                                                                                                                        let mapping45_ : (BitVec 3) :=
+                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                            v__1624
+                                                                                                                                            9
+                                                                                                                                            7)
+                                                                                                                                        match ((encdec_creg_backwards
+                                                                                                                                          mapping45_), (encdec_cfreg_backwards
+                                                                                                                                          mapping46_)) with
+                                                                                                                                        | (rs1, rs2) =>
+                                                                                                                                          (do
+                                                                                                                                            if ((← (do
+                                                                                                                                                 let uimm :=
+                                                                                                                                                   ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                                                                                                                                                 (currentlyEnabled
+                                                                                                                                                   Ext_Zcf))) : Bool)
+                                                                                                                                            then
+                                                                                                                                              (pure (some
+                                                                                                                                                  (let uimm :=
+                                                                                                                                                    ((uimm_4_4_ +++ uimm_3_1_) +++ uimm_0_0_)
+                                                                                                                                                  true)))
+                                                                                                                                            else
+                                                                                                                                              (pure none)))
+                                                                                                                                    else
+                                                                                                                                      (pure none))) with
+                                                                                                                                  | .some result =>
+                                                                                                                                    (pure result)
+                                                                                                                                  | none =>
+                                                                                                                                    (do
+                                                                                                                                      match (← (do
+                                                                                                                                        let v__1621 :=
+                                                                                                                                          head_exp_
+                                                                                                                                        if (((let mapping47_ : (BitVec 5) :=
+                                                                                                                                               (Sail.BitVec.extractLsb
+                                                                                                                                                 v__1621
+                                                                                                                                                 11
+                                                                                                                                                 7)
+                                                                                                                                             (encdec_freg_backwards_matches
+                                                                                                                                               mapping47_)) && (((Sail.BitVec.extractLsb
+                                                                                                                                                   v__1621
+                                                                                                                                                   15
+                                                                                                                                                   13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                                   v__1621
+                                                                                                                                                   1
+                                                                                                                                                   0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                                        then
+                                                                                                                                          (do
+                                                                                                                                            let uimm_5_3_ : (BitVec 3) :=
+                                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                                v__1621
+                                                                                                                                                4
+                                                                                                                                                2)
+                                                                                                                                            let uimm_2_2_ : (BitVec 1) :=
+                                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                                v__1621
+                                                                                                                                                12
+                                                                                                                                                12)
+                                                                                                                                            let uimm_1_0_ : (BitVec 2) :=
+                                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                                v__1621
+                                                                                                                                                6
+                                                                                                                                                5)
+                                                                                                                                            let mapping47_ : (BitVec 5) :=
+                                                                                                                                              (Sail.BitVec.extractLsb
+                                                                                                                                                v__1621
+                                                                                                                                                11
+                                                                                                                                                7)
+                                                                                                                                            let rd :=
+                                                                                                                                              (encdec_freg_backwards
+                                                                                                                                                mapping47_)
+                                                                                                                                            if ((← (do
+                                                                                                                                                 let uimm :=
+                                                                                                                                                   ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
+                                                                                                                                                 (currentlyEnabled
+                                                                                                                                                   Ext_Zcd))) : Bool)
+                                                                                                                                            then
+                                                                                                                                              (pure (some
+                                                                                                                                                  (let uimm :=
+                                                                                                                                                    ((uimm_5_3_ +++ uimm_2_2_) +++ uimm_1_0_)
+                                                                                                                                                  true)))
+                                                                                                                                            else
+                                                                                                                                              (pure none))
+                                                                                                                                        else
+                                                                                                                                          (pure none))) with
+                                                                                                                                      | .some result =>
+                                                                                                                                        (pure result)
+                                                                                                                                      | none =>
+                                                                                                                                        (do
+                                                                                                                                          match (← (do
+                                                                                                                                            let v__1618 :=
+                                                                                                                                              head_exp_
+                                                                                                                                            if (((let mapping48_ : (BitVec 5) :=
+                                                                                                                                                   (Sail.BitVec.extractLsb
+                                                                                                                                                     v__1618
+                                                                                                                                                     6
+                                                                                                                                                     2)
+                                                                                                                                                 (encdec_freg_backwards_matches
+                                                                                                                                                   mapping48_)) && (((Sail.BitVec.extractLsb
+                                                                                                                                                       v__1618
+                                                                                                                                                       15
+                                                                                                                                                       13) == (0b101#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                                       v__1618
+                                                                                                                                                       1
+                                                                                                                                                       0) == (0b10#2 : (BitVec 2))))) : Bool)
+                                                                                                                                            then
+                                                                                                                                              (do
+                                                                                                                                                let uimm_5_3_ : (BitVec 3) :=
+                                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                                    v__1618
+                                                                                                                                                    9
+                                                                                                                                                    7)
+                                                                                                                                                let uimm_2_0_ : (BitVec 3) :=
+                                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                                    v__1618
+                                                                                                                                                    12
+                                                                                                                                                    10)
+                                                                                                                                                let mapping48_ : (BitVec 5) :=
+                                                                                                                                                  (Sail.BitVec.extractLsb
+                                                                                                                                                    v__1618
+                                                                                                                                                    6
+                                                                                                                                                    2)
+                                                                                                                                                let rs2 :=
+                                                                                                                                                  (encdec_freg_backwards
+                                                                                                                                                    mapping48_)
+                                                                                                                                                if ((← (do
+                                                                                                                                                     let uimm :=
+                                                                                                                                                       (uimm_5_3_ +++ uimm_2_0_)
+                                                                                                                                                     (currentlyEnabled
+                                                                                                                                                       Ext_Zcd))) : Bool)
+                                                                                                                                                then
+                                                                                                                                                  (pure (some
+                                                                                                                                                      (let uimm :=
+                                                                                                                                                        (uimm_5_3_ +++ uimm_2_0_)
+                                                                                                                                                      true)))
+                                                                                                                                                else
+                                                                                                                                                  (pure none))
+                                                                                                                                            else
+                                                                                                                                              (pure none))) with
+                                                                                                                                          | .some result =>
+                                                                                                                                            (pure result)
+                                                                                                                                          | none =>
+                                                                                                                                            (do
+                                                                                                                                              match (← (do
+                                                                                                                                                let v__1615 :=
+                                                                                                                                                  head_exp_
+                                                                                                                                                if (((let mapping50_ : (BitVec 3) :=
+                                                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                                                         v__1615
+                                                                                                                                                         4
+                                                                                                                                                         2)
+                                                                                                                                                     let mapping49_ : (BitVec 3) :=
+                                                                                                                                                       (Sail.BitVec.extractLsb
+                                                                                                                                                         v__1615
+                                                                                                                                                         9
+                                                                                                                                                         7)
+                                                                                                                                                     ((encdec_creg_backwards_matches
+                                                                                                                                                         mapping49_) && (encdec_cfreg_backwards_matches
+                                                                                                                                                         mapping50_))) && (((Sail.BitVec.extractLsb
+                                                                                                                                                           v__1615
+                                                                                                                                                           15
+                                                                                                                                                           13) == (0b001#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                                           v__1615
+                                                                                                                                                           1
+                                                                                                                                                           0) == (0b00#2 : (BitVec 2))))) : Bool)
+                                                                                                                                                then
+                                                                                                                                                  (do
+                                                                                                                                                    let uimm_4_3_ : (BitVec 2) :=
+                                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                                        v__1615
+                                                                                                                                                        6
+                                                                                                                                                        5)
+                                                                                                                                                    let uimm_2_0_ : (BitVec 3) :=
+                                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                                        v__1615
+                                                                                                                                                        12
+                                                                                                                                                        10)
+                                                                                                                                                    let mapping50_ : (BitVec 3) :=
+                                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                                        v__1615
+                                                                                                                                                        4
+                                                                                                                                                        2)
+                                                                                                                                                    let mapping49_ : (BitVec 3) :=
+                                                                                                                                                      (Sail.BitVec.extractLsb
+                                                                                                                                                        v__1615
+                                                                                                                                                        9
+                                                                                                                                                        7)
+                                                                                                                                                    match ((encdec_creg_backwards
+                                                                                                                                                      mapping49_), (encdec_cfreg_backwards
+                                                                                                                                                      mapping50_)) with
+                                                                                                                                                    | (rs1, rd) =>
+                                                                                                                                                      (do
+                                                                                                                                                        if ((← (do
+                                                                                                                                                             let uimm :=
+                                                                                                                                                               (uimm_4_3_ +++ uimm_2_0_)
+                                                                                                                                                             (currentlyEnabled
+                                                                                                                                                               Ext_Zcd))) : Bool)
+                                                                                                                                                        then
+                                                                                                                                                          (pure (some
+                                                                                                                                                              (let uimm :=
+                                                                                                                                                                (uimm_4_3_ +++ uimm_2_0_)
+                                                                                                                                                              true)))
+                                                                                                                                                        else
+                                                                                                                                                          (pure none)))
+                                                                                                                                                else
+                                                                                                                                                  (pure none))) with
+                                                                                                                                              | .some result =>
+                                                                                                                                                (pure result)
+                                                                                                                                              | none =>
+                                                                                                                                                (do
+                                                                                                                                                  match (← (do
+                                                                                                                                                    let v__1612 :=
+                                                                                                                                                      head_exp_
+                                                                                                                                                    if (((let mapping52_ : (BitVec 3) :=
+                                                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                                                             v__1612
+                                                                                                                                                             4
+                                                                                                                                                             2)
+                                                                                                                                                         let mapping51_ : (BitVec 3) :=
+                                                                                                                                                           (Sail.BitVec.extractLsb
+                                                                                                                                                             v__1612
+                                                                                                                                                             9
+                                                                                                                                                             7)
+                                                                                                                                                         ((encdec_creg_backwards_matches
+                                                                                                                                                             mapping51_) && (encdec_cfreg_backwards_matches
+                                                                                                                                                             mapping52_))) && (((Sail.BitVec.extractLsb
+                                                                                                                                                               v__1612
+                                                                                                                                                               15
+                                                                                                                                                               13) == (0b101#3 : (BitVec 3))) && ((Sail.BitVec.extractLsb
+                                                                                                                                                               v__1612
+                                                                                                                                                               1
+                                                                                                                                                               0) == (0b00#2 : (BitVec 2))))) : Bool)
+                                                                                                                                                    then
+                                                                                                                                                      (do
+                                                                                                                                                        let uimm_4_3_ : (BitVec 2) :=
+                                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                                            v__1612
+                                                                                                                                                            6
+                                                                                                                                                            5)
+                                                                                                                                                        let uimm_2_0_ : (BitVec 3) :=
+                                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                                            v__1612
+                                                                                                                                                            12
+                                                                                                                                                            10)
+                                                                                                                                                        let mapping52_ : (BitVec 3) :=
+                                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                                            v__1612
+                                                                                                                                                            4
+                                                                                                                                                            2)
+                                                                                                                                                        let mapping51_ : (BitVec 3) :=
+                                                                                                                                                          (Sail.BitVec.extractLsb
+                                                                                                                                                            v__1612
+                                                                                                                                                            9
+                                                                                                                                                            7)
+                                                                                                                                                        match ((encdec_creg_backwards
+                                                                                                                                                          mapping51_), (encdec_cfreg_backwards
+                                                                                                                                                          mapping52_)) with
+                                                                                                                                                        | (rs1, rs2) =>
+                                                                                                                                                          (do
+                                                                                                                                                            if ((← (do
+                                                                                                                                                                 let uimm :=
+                                                                                                                                                                   (uimm_4_3_ +++ uimm_2_0_)
+                                                                                                                                                                 (currentlyEnabled
+                                                                                                                                                                   Ext_Zcd))) : Bool)
+                                                                                                                                                            then
+                                                                                                                                                              (pure (some
+                                                                                                                                                                  (let uimm :=
+                                                                                                                                                                    (uimm_4_3_ +++ uimm_2_0_)
+                                                                                                                                                                  true)))
+                                                                                                                                                            else
+                                                                                                                                                              (pure none)))
+                                                                                                                                                    else
+                                                                                                                                                      (pure none))) with
+                                                                                                                                                  | .some result =>
+                                                                                                                                                    (pure result)
+                                                                                                                                                  | none =>
+                                                                                                                                                    (do
+                                                                                                                                                      let v__1596 :=
+                                                                                                                                                        head_exp_
+                                                                                                                                                      if (((←((currentlyEnabled
+                                                                                                                                                             Ext_Zicfiss) <&&> (do
+                                                                                                                                                             ((currentlyEnabled
+                                                                                                                                                               Ext_Zcmop) <&&> (do
+                                                                                                                                                               (zicfiss_xSSE
+                                                                                                                                                                 (← readReg cur_privilege))))))) && (v__1596 == (0x6081#16 : (BitVec 16)))) : Bool)
+                                                                                                                                                      then
+                                                                                                                                                        (pure true)
+                                                                                                                                                      else
+                                                                                                                                                      (do
+                                                                                                                                                      if (((←((currentlyEnabled
+                                                                                                                                                             Ext_Zicfiss) <&&> (do
+                                                                                                                                                             ((currentlyEnabled
+                                                                                                                                                               Ext_Zcmop) <&&> (do
+                                                                                                                                                               (zicfiss_xSSE
+                                                                                                                                                                 (← readReg cur_privilege))))))) && (v__1596 == (0x6281#16 : (BitVec 16)))) : Bool)
+                                                                                                                                                      then
+                                                                                                                                                        (pure true)
+                                                                                                                                                      else
+                                                                                                                                                        (pure true)))))))))))))))))))))))))))))))))))))))
 
 def execute_ZICBOZ (rs1 : regidx) : SailM ExecutionResult := SailME.run do
   let _ ← (( do
@@ -23999,7 +27714,7 @@ def execute_STORE_FP (imm : (BitVec 12)) (rs2 : fregidx) (rs1 : regidx) (width :
     (internal_error "extensions/FD/fext_insts.sail" 324 "store got false from vmem_write")
   | .Err e => (pure e)
 
-/-- Type quantifiers: width : Nat, k_ex21383025_ : Bool, k_ex21383024_ : Bool, List.elem width
+/-- Type quantifiers: width : Nat, k_ex21396036_ : Bool, k_ex21396035_ : Bool, List.elem width
   [1, 2, 4, 8] -/
 def execute_STORECON (aq : Bool) (rl : Bool) (rs2 : regidx) (rs1 : regidx) (width : Nat) (rd : regidx) : SailM ExecutionResult := do
   sail_assert (width ≤b xlen_bytes) "extensions/A/zalrsc_insts.sail:68.28-68.29"
@@ -24077,7 +27792,7 @@ def execute_SSPOPCHK (rs1 : regidx) : SailM ExecutionResult := do
                   (pure RETIRE_SUCCESS)))
           | .Err e => (pure e)))
 
-/-- Type quantifiers: width : Nat, k_ex21383029_ : Bool, k_ex21383028_ : Bool, List.elem width
+/-- Type quantifiers: width : Nat, k_ex21396040_ : Bool, k_ex21396039_ : Bool, List.elem width
   [1, 2, 4, 8] -/
 def execute_SSAMOSWAP (aq : Bool) (rl : Bool) (rs2 : regidx) (rs1 : regidx) (width : Nat) (rd : regidx) : SailM ExecutionResult := SailME.run do
   let _ ← (( do
@@ -24376,7 +28091,7 @@ def execute_RTYPE (rs2 : regidx) (rs1 : regidx) (rd : regidx) (op : rop) : SailM
             (Sail.BitVec.extractLsb (← (rX_bits rs2)) (log2_xlen -i 1) 0))))))
   (pure RETIRE_SUCCESS)
 
-/-- Type quantifiers: k_ex21383031_ : Bool -/
+/-- Type quantifiers: k_ex21396042_ : Bool -/
 def execute_REMW (rs2 : regidx) (rs1 : regidx) (rd : regidx) (is_unsigned : Bool) : SailM ExecutionResult := do
   let rs1_bits ← do (pure (Sail.BitVec.extractLsb (← (rX_bits rs1)) 31 0))
   let rs2_bits ← do (pure (Sail.BitVec.extractLsb (← (rX_bits rs2)) 31 0))
@@ -24395,7 +28110,7 @@ def execute_REMW (rs2 : regidx) (rs1 : regidx) (rd : regidx) (is_unsigned : Bool
   (wX_bits rd (sign_extend (m := 64) (to_bits_truncate (l := 32) remainder)))
   (pure RETIRE_SUCCESS)
 
-/-- Type quantifiers: k_ex21383032_ : Bool -/
+/-- Type quantifiers: k_ex21396043_ : Bool -/
 def execute_REM (rs2 : regidx) (rs1 : regidx) (rd : regidx) (is_unsigned : Bool) : SailM ExecutionResult := do
   let rs1_bits ← do (rX_bits rs1)
   let rs2_bits ← do (rX_bits rs2)
@@ -24520,7 +28235,7 @@ def execute_LOAD_FP (imm : (BitVec 12)) (rs1 : regidx) (rd : fregidx) (width : N
       (pure RETIRE_SUCCESS))
   | .Err e => (pure e)
 
-/-- Type quantifiers: width : Nat, k_ex21383035_ : Bool, k_ex21383034_ : Bool, List.elem width
+/-- Type quantifiers: width : Nat, k_ex21396046_ : Bool, k_ex21396045_ : Bool, List.elem width
   [1, 2, 4, 8] -/
 def execute_LOADRES (aq : Bool) (rl : Bool) (rs1 : regidx) (width : Nat) (rd : regidx) : SailM ExecutionResult := do
   sail_assert (width ≤b xlen_bytes) "extensions/A/zalrsc_insts.sail:43.28-43.29"
@@ -24531,7 +28246,7 @@ def execute_LOADRES (aq : Bool) (rl : Bool) (rs1 : regidx) (width : Nat) (rd : r
       (pure RETIRE_SUCCESS))
   | .Err e => (pure e)
 
-/-- Type quantifiers: width : Nat, k_ex21383037_ : Bool, List.elem width [1, 2, 4, 8] -/
+/-- Type quantifiers: width : Nat, k_ex21396048_ : Bool, List.elem width [1, 2, 4, 8] -/
 def execute_LOAD (imm : (BitVec 12)) (rs1 : regidx) (rd : regidx) (is_unsigned : Bool) (width : Nat) : SailM ExecutionResult := do
   let offset : xlenbits := (sign_extend (m := 64) imm)
   sail_assert (width ≤b xlen_bytes) "extensions/I/base_insts.sail:289.28-289.29"
@@ -24608,7 +28323,7 @@ def execute_HSV (width : Nat) (rs1 : regidx) (rs2 : regidx) : SailM ExecutionRes
         (internal_error "extensions/H/hext_insts.sail" 95 "HSV got false from vmem_write_explicit")
       | .Err e => (pure e)))
 
-/-- Type quantifiers: k_ex21383041_ : Bool, width : Nat, List.elem width [1, 2, 4, 8] -/
+/-- Type quantifiers: k_ex21396052_ : Bool, width : Nat, List.elem width [1, 2, 4, 8] -/
 def execute_HLVTYPE (width : Nat) (op : hlvop) (is_unsigned : Bool) (rs1 : regidx) (rd : regidx) : SailM ExecutionResult := do
   if ((← (inVirtualPrivilege ())) : Bool)
   then (pure (Virtual_Instruction ()))
@@ -26083,7 +29798,7 @@ def execute_ECALL (_ : Unit) : SailM ExecutionResult := do
 def execute_EBREAK (_ : Unit) : SailM ExecutionResult := do
   (trap (← (exception_context (E_Breakpoint Brk_Software) (← readReg PC))))
 
-/-- Type quantifiers: k_ex21383042_ : Bool -/
+/-- Type quantifiers: k_ex21396053_ : Bool -/
 def execute_DIVW (rs2 : regidx) (rs1 : regidx) (rd : regidx) (is_unsigned : Bool) : SailM ExecutionResult := do
   let rs1_bits ← do (pure (Sail.BitVec.extractLsb (← (rX_bits rs1)) 31 0))
   let rs2_bits ← do (pure (Sail.BitVec.extractLsb (← (rX_bits rs2)) 31 0))
@@ -26106,7 +29821,7 @@ def execute_DIVW (rs2 : regidx) (rs1 : regidx) (rd : regidx) (is_unsigned : Bool
   (wX_bits rd (sign_extend (m := 64) (to_bits_truncate (l := 32) quotient)))
   (pure RETIRE_SUCCESS)
 
-/-- Type quantifiers: k_ex21383043_ : Bool -/
+/-- Type quantifiers: k_ex21396054_ : Bool -/
 def execute_DIV (rs2 : regidx) (rs1 : regidx) (rd : regidx) (is_unsigned : Bool) : SailM ExecutionResult := do
   let rs1_bits ← do (rX_bits rs1)
   let rs2_bits ← do (rX_bits rs2)
@@ -26129,11 +29844,108 @@ def execute_DIV (rs2 : regidx) (rs1 : regidx) (rd : regidx) (is_unsigned : Bool)
   (wX_bits rd (to_bits_truncate (l := 64) quotient))
   (pure RETIRE_SUCCESS)
 
+def execute_C_XOR (rsd : cregidx) (rs2 : cregidx) : ExecutionResult :=
+  let rsd := (creg2reg_idx rsd)
+  let rs2 := (creg2reg_idx rs2)
+  (ExecuteAs (RTYPE (rs2, rsd, rsd, XOR)))
+
+def execute_C_SWSP (uimm : (BitVec 6)) (rs2 : regidx) : ExecutionResult :=
+  let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b00#2))
+  (ExecuteAs (STORE (imm, rs2, sp, 4)))
+
+def execute_C_SW (uimm : (BitVec 5)) (rsc1 : cregidx) (rsc2 : cregidx) : ExecutionResult :=
+  let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b00#2))
+  let rs1 := (creg2reg_idx rsc1)
+  let rs2 := (creg2reg_idx rsc2)
+  (ExecuteAs (STORE (imm, rs2, rs1, 4)))
+
+def execute_C_SUBW (rsd : cregidx) (rs2 : cregidx) : ExecutionResult :=
+  let rsd := (creg2reg_idx rsd)
+  let rs2 := (creg2reg_idx rs2)
+  (ExecuteAs (RTYPEW (rs2, rsd, rsd, SUBW)))
+
+def execute_C_SUB (rsd : cregidx) (rs2 : cregidx) : ExecutionResult :=
+  let rsd := (creg2reg_idx rsd)
+  let rs2 := (creg2reg_idx rs2)
+  (ExecuteAs (RTYPE (rs2, rsd, rsd, SUB)))
+
 def execute_C_SSPUSH (_ : Unit) : ExecutionResult :=
   (ExecuteAs (SSPUSH ra))
 
 def execute_C_SSPOPCHK (_ : Unit) : ExecutionResult :=
   (ExecuteAs (SSPOPCHK t0))
+
+def execute_C_SRLI (shamt : (BitVec 6)) (rsd : cregidx) : ExecutionResult :=
+  let rsd := (creg2reg_idx rsd)
+  (ExecuteAs (SHIFTIOP (shamt, rsd, rsd, SRLI)))
+
+def execute_C_SRAI (shamt : (BitVec 6)) (rsd : cregidx) : ExecutionResult :=
+  let rsd := (creg2reg_idx rsd)
+  (ExecuteAs (SHIFTIOP (shamt, rsd, rsd, SRAI)))
+
+def execute_C_SLLI (shamt : (BitVec 6)) (rsd : regidx) : ExecutionResult :=
+  (ExecuteAs (SHIFTIOP (shamt, rsd, rsd, SLLI)))
+
+def execute_C_SDSP (uimm : (BitVec 6)) (rs2 : regidx) : ExecutionResult :=
+  let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b000#3))
+  (ExecuteAs (STORE (imm, rs2, sp, 8)))
+
+def execute_C_SD (uimm : (BitVec 5)) (rsc1 : cregidx) (rsc2 : cregidx) : ExecutionResult :=
+  let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b000#3))
+  let rs1 := (creg2reg_idx rsc1)
+  let rs2 := (creg2reg_idx rsc2)
+  (ExecuteAs (STORE (imm, rs2, rs1, 8)))
+
+def execute_C_OR (rsd : cregidx) (rs2 : cregidx) : ExecutionResult :=
+  let rsd := (creg2reg_idx rsd)
+  let rs2 := (creg2reg_idx rs2)
+  (ExecuteAs (RTYPE (rs2, rsd, rsd, OR)))
+
+def execute_C_NOP (g__22 : (BitVec 6)) : ExecutionResult :=
+  RETIRE_SUCCESS
+
+def execute_C_MV (rd : regidx) (rs2 : regidx) : ExecutionResult :=
+  (ExecuteAs (RTYPE (rs2, zreg, rd, ADD)))
+
+def execute_C_LWSP (uimm : (BitVec 6)) (rd : regidx) : ExecutionResult :=
+  let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b00#2))
+  (ExecuteAs (LOAD (imm, sp, rd, false, 4)))
+
+def execute_C_LW (uimm : (BitVec 5)) (rsc : cregidx) (rdc : cregidx) : ExecutionResult :=
+  let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b00#2))
+  let rd := (creg2reg_idx rdc)
+  let rs := (creg2reg_idx rsc)
+  (ExecuteAs (LOAD (imm, rs, rd, false, 4)))
+
+def execute_C_LUI (imm : (BitVec 6)) (rd : regidx) : ExecutionResult :=
+  let res : (BitVec 20) := (sign_extend (m := 20) imm)
+  (ExecuteAs (UTYPE (res, rd, LUI)))
+
+def execute_C_LI (imm : (BitVec 6)) (rd : regidx) : ExecutionResult :=
+  let imm : (BitVec 12) := (sign_extend (m := 12) imm)
+  (ExecuteAs (ITYPE (imm, zreg, rd, ADDI)))
+
+def execute_C_LDSP (uimm : (BitVec 6)) (rd : regidx) : ExecutionResult :=
+  let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b000#3))
+  (ExecuteAs (LOAD (imm, sp, rd, false, 8)))
+
+def execute_C_LD (uimm : (BitVec 5)) (rsc : cregidx) (rdc : cregidx) : ExecutionResult :=
+  let imm : (BitVec 12) := (zero_extend (m := 12) (uimm +++ 0b000#3))
+  let rd := (creg2reg_idx rdc)
+  let rs := (creg2reg_idx rsc)
+  (ExecuteAs (LOAD (imm, rs, rd, false, 8)))
+
+def execute_C_JR (rs1 : regidx) : ExecutionResult :=
+  (ExecuteAs (JALR ((zeros (n := 12)), rs1, zreg)))
+
+def execute_C_JALR (rs1 : regidx) : ExecutionResult :=
+  (ExecuteAs (JALR ((zeros (n := 12)), rs1, ra)))
+
+def execute_C_JAL (imm : (BitVec 11)) : ExecutionResult :=
+  (ExecuteAs (JAL ((sign_extend (m := 21) (imm +++ 0#1)), ra)))
+
+def execute_C_J (imm : (BitVec 11)) : ExecutionResult :=
+  (ExecuteAs (JAL ((sign_extend (m := 21) (imm +++ 0#1)), zreg)))
 
 def execute_C_ILLEGAL (_s : (BitVec 16)) : ExecutionResult :=
   (Illegal_Instruction ())
@@ -26178,6 +29990,48 @@ def execute_C_FLD (uimm : (BitVec 5)) (rsc : cregidx) (rdc : cfregidx) : Executi
   let rs := (creg2reg_idx rsc)
   (ExecuteAs (LOAD_FP (imm, rs, rd, 8)))
 
+def execute_C_EBREAK (_ : Unit) : ExecutionResult :=
+  (ExecuteAs (EBREAK ()))
+
+def execute_C_BNEZ (imm : (BitVec 8)) (rs : cregidx) : ExecutionResult :=
+  (ExecuteAs (BTYPE ((sign_extend (m := 13) (imm +++ 0#1)), zreg, (creg2reg_idx rs), BNE)))
+
+def execute_C_BEQZ (imm : (BitVec 8)) (rs : cregidx) : ExecutionResult :=
+  (ExecuteAs (BTYPE ((sign_extend (m := 13) (imm +++ 0#1)), zreg, (creg2reg_idx rs), BEQ)))
+
+def execute_C_ANDI (imm : (BitVec 6)) (rsd : cregidx) : ExecutionResult :=
+  let rsd := (creg2reg_idx rsd)
+  (ExecuteAs (ITYPE ((sign_extend (m := 12) imm), rsd, rsd, ANDI)))
+
+def execute_C_AND (rsd : cregidx) (rs2 : cregidx) : ExecutionResult :=
+  let rsd := (creg2reg_idx rsd)
+  let rs2 := (creg2reg_idx rs2)
+  (ExecuteAs (RTYPE (rs2, rsd, rsd, AND)))
+
+def execute_C_ADDW (rsd : cregidx) (rs2 : cregidx) : ExecutionResult :=
+  let rsd := (creg2reg_idx rsd)
+  let rs2 := (creg2reg_idx rs2)
+  (ExecuteAs (RTYPEW (rs2, rsd, rsd, ADDW)))
+
+def execute_C_ADDIW (imm : (BitVec 6)) (rsd : regidx) : ExecutionResult :=
+  (ExecuteAs (ADDIW ((sign_extend (m := 12) imm), rsd, rsd)))
+
+def execute_C_ADDI4SPN (rdc : cregidx) (nzimm : (BitVec 8)) : ExecutionResult :=
+  let imm : (BitVec 12) := (0b00#2 +++ (nzimm +++ 0b00#2))
+  let rd := (creg2reg_idx rdc)
+  (ExecuteAs (ITYPE (imm, sp, rd, ADDI)))
+
+def execute_C_ADDI16SP (imm : (BitVec 6)) : ExecutionResult :=
+  let imm : (BitVec 12) := (sign_extend (m := 12) (imm +++ 0x0#4))
+  (ExecuteAs (ITYPE (imm, sp, sp, ADDI)))
+
+def execute_C_ADDI (imm : (BitVec 6)) (rsd : regidx) : ExecutionResult :=
+  let imm : (BitVec 12) := (sign_extend (m := 12) imm)
+  (ExecuteAs (ITYPE (imm, rsd, rsd, ADDI)))
+
+def execute_C_ADD (rsd : regidx) (rs2 : regidx) : ExecutionResult :=
+  (ExecuteAs (RTYPE (rs2, rsd, rsd, ADD)))
+
 def execute_CSRReg (csr : (BitVec 12)) (rs1 : regidx) (rd : regidx) (op : csrop) : SailM ExecutionResult := do
   let access_type := (csr_access_type op (rd == zreg) (rs1 == zreg))
   (doCSR csr (← (rX_bits rs1)) rd op access_type)
@@ -26199,7 +30053,7 @@ def execute_BTYPE (imm : (BitVec 13)) (rs2 : regidx) (rs1 : regidx) (op : bop) :
   then (jump_to ((← readReg PC) + (sign_extend (m := 64) imm)))
   else (pure RETIRE_SUCCESS)
 
-/-- Type quantifiers: width : Nat, k_ex21383045_ : Bool, k_ex21383044_ : Bool, List.elem width
+/-- Type quantifiers: width : Nat, k_ex21396056_ : Bool, k_ex21396055_ : Bool, List.elem width
   [1, 2, 4, 8, 16] -/
 def execute_AMO (op : amoop) (aq : Bool) (rl : Bool) (rs2 : regidx) (rs1 : regidx) (width : Nat) (rd : regidx) : SailM ExecutionResult := SailME.run do
   let width := width
@@ -26359,6 +30213,40 @@ def execute (merge_var : instruction) : SailM ExecutionResult := do
   | .MULW (rs2, rs1, rd) => (execute_MULW rs2 rs1 rd)
   | .DIVW (rs2, rs1, rd, is_unsigned) => (execute_DIVW rs2 rs1 rd is_unsigned)
   | .REMW (rs2, rs1, rd, is_unsigned) => (execute_REMW rs2 rs1 rd is_unsigned)
+  | .C_NOP g__22 => (pure (execute_C_NOP g__22))
+  | .C_ADDI4SPN (rdc, nzimm) => (pure (execute_C_ADDI4SPN rdc nzimm))
+  | .C_LW (uimm, rsc, rdc) => (pure (execute_C_LW uimm rsc rdc))
+  | .C_LD (uimm, rsc, rdc) => (pure (execute_C_LD uimm rsc rdc))
+  | .C_SW (uimm, rsc1, rsc2) => (pure (execute_C_SW uimm rsc1 rsc2))
+  | .C_SD (uimm, rsc1, rsc2) => (pure (execute_C_SD uimm rsc1 rsc2))
+  | .C_ADDI (imm, rsd) => (pure (execute_C_ADDI imm rsd))
+  | .C_JAL imm => (pure (execute_C_JAL imm))
+  | .C_ADDIW (imm, rsd) => (pure (execute_C_ADDIW imm rsd))
+  | .C_LI (imm, rd) => (pure (execute_C_LI imm rd))
+  | .C_ADDI16SP imm => (pure (execute_C_ADDI16SP imm))
+  | .C_LUI (imm, rd) => (pure (execute_C_LUI imm rd))
+  | .C_SRLI (shamt, rsd) => (pure (execute_C_SRLI shamt rsd))
+  | .C_SRAI (shamt, rsd) => (pure (execute_C_SRAI shamt rsd))
+  | .C_ANDI (imm, rsd) => (pure (execute_C_ANDI imm rsd))
+  | .C_SUB (rsd, rs2) => (pure (execute_C_SUB rsd rs2))
+  | .C_XOR (rsd, rs2) => (pure (execute_C_XOR rsd rs2))
+  | .C_OR (rsd, rs2) => (pure (execute_C_OR rsd rs2))
+  | .C_AND (rsd, rs2) => (pure (execute_C_AND rsd rs2))
+  | .C_SUBW (rsd, rs2) => (pure (execute_C_SUBW rsd rs2))
+  | .C_ADDW (rsd, rs2) => (pure (execute_C_ADDW rsd rs2))
+  | .C_J imm => (pure (execute_C_J imm))
+  | .C_BEQZ (imm, rs) => (pure (execute_C_BEQZ imm rs))
+  | .C_BNEZ (imm, rs) => (pure (execute_C_BNEZ imm rs))
+  | .C_SLLI (shamt, rsd) => (pure (execute_C_SLLI shamt rsd))
+  | .C_LWSP (uimm, rd) => (pure (execute_C_LWSP uimm rd))
+  | .C_LDSP (uimm, rd) => (pure (execute_C_LDSP uimm rd))
+  | .C_SWSP (uimm, rs2) => (pure (execute_C_SWSP uimm rs2))
+  | .C_SDSP (uimm, rs2) => (pure (execute_C_SDSP uimm rs2))
+  | .C_JR rs1 => (pure (execute_C_JR rs1))
+  | .C_JALR rs1 => (pure (execute_C_JALR rs1))
+  | .C_MV (rd, rs2) => (pure (execute_C_MV rd rs2))
+  | .C_EBREAK arg0 => (pure (execute_C_EBREAK arg0))
+  | .C_ADD (rsd, rs2) => (pure (execute_C_ADD rsd rs2))
   | .HLVTYPE (width, op, is_unsigned, rs1, rd) => (execute_HLVTYPE width op is_unsigned rs1 rd)
   | .HSV (width, rs1, rs2) => (execute_HSV width rs1 rs2)
   | .HFENCE_VVMA (rs1, rs2) => (execute_HFENCE_VVMA rs1 rs2)

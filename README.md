@@ -4,9 +4,9 @@
 
 This branch holds the Lean output of the official [Sail RISC-V
 model](https://github.com/riscv/sail-riscv/) in one configuration:
-RV64IMA, Zicsr, Zifencei, Zicntr, the S and U modes, the hypervisor extension H
-(two-stage translation with Sv39 and Sv39x4), Svade and PMP, built with Lean
-v4.37.0-rc2.
+RV64IMAC (C as Zca), Zicsr, Zifencei, Zicntr, the S and U modes, the hypervisor
+extension H (two-stage translation with Sv39 and Sv39x4), Sstc, Svade and PMP,
+built with Lean v4.37.0-rc2.
 
 It is regenerated, never edited by hand:
 
@@ -24,6 +24,37 @@ generated output live only in `patches/`.
 The model's `instruction` type also carries the instructions of modules that
 sail-riscv's postlude requires (F, D, Zfh, Zfa, Zicfiss, Zicfilp, Zicbom,
 Zicboz); `regen/config.json` reports those extensions unsupported.
+
+### Configuration
+
+Pins (`regen/PINS`): Sail `e2275f8877e82c6d9ca1039d8ee1559603ea80a7` (0.20.3),
+sail-riscv `63268e3e764eba0fb5b2ae508a1ef15f25d35b33`, lean-sail `v10` (in
+`lake-manifest.json`), Lean `v4.37.0-rc2` (`patches/0001-lean-v4.37.0-rc2.patch`;
+the backend at that Sail revision targets v4.34.1).
+
+`regen/config.jq` edits sail-riscv's default configuration
+(`config/rv64d_v256_e64.json`). Against that default:
+
+| Setting | Upstream default | Here | Why |
+|---|---|---|---|
+| I, M, A (Zaamo, Zalrsc), Zicsr, Zifencei, Zicntr | on | on | the integer machine |
+| C | Zca, Zcb, Zcd | Zca only | compressed integer instructions; Zcd needs D, Zcb is not used |
+| S, U | on | on | supervisor and user modes |
+| H | on, GEILEN 63, all x4 modes | on, GEILEN 0, x4 modes of the paging setting | a hypervisor host; no guest external interrupt files (no AIA) |
+| Paging | Sv39, Sv48, Sv57 | `def paging` in `regen/config.jq` (now `"Sv39"`) | one line selects Sv39, Sv48 or Sv57; every smaller mode stays on, `vsatp` takes the same modes and `hgatp` their x4 forms |
+| Sstc | on | on | `stimecmp` / `vstimecmp`, enabled per level by `menvcfg.STCE` and `henvcfg.STCE` |
+| Svade, Svbare, Smstateen, Ssstateen, PMP, Zicclsm, Ziccif | on | on | as upstream |
+| F, D, Zfh, Zfhmin, Zfa, Zfbfmin, V and every Zv* | on (V full) | off (V disabled) | no floating point or vector state |
+| B's parts, Zicond, the scalar crypto extensions (Zbk*, Zk*) | on | off | not in this configuration |
+| Zicbom, Zicbop, Zicboz, Zic64b, Zicfilp, Zicfiss, Zimop, Zcmop | on | off | no cache-block or control-flow-integrity instructions |
+| Zabha, Zacas, Zawrs, Zihintntl, Zihintpause, Zihpm, Zibi, Zilx | on | off | not in this configuration |
+| Sdtrig, Sscofpmf, Smcntrpmf, Smcdeleg, Ssccfg, Smcsrind, Sscsrind, Ssqosid | on | off | no triggers, counter filtering or indirect CSRs |
+| Svadu, Svinval, Svnapot, Svpbmt, Svvptc, Svrsw60t59b, Svukte, Ssccptr | on | off | page-table entries without hardware A/D updates or extra PTE bits |
+| Ssnpm, Smnpm, Smmpm | on | off | no pointer masking |
+
+Every field outside `extensions` is upstream's. `misa` bits stay writable
+(`mutable_misa`) as upstream has them, so compressed instructions are enabled
+while `misa.C = 1`.
 
 ### Platform definitions
 
@@ -150,7 +181,7 @@ This work was funded by a grant provided by the [Ethereum Foundation](https://et
 
 # Statistics
 
-Lines: 171,385  
+Lines: 106,927 (this configuration)  
 Definitions: 4,616  
 Inductive definitions: 194  
 Abbreviations: 188  

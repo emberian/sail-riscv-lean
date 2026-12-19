@@ -270,7 +270,7 @@ def encdec_csrop_backwards_matches (arg_ : (BitVec 2)) : Bool :=
   | 0b11 => true
   | _ => false
 
-/-- Type quantifiers: k_ex21383022_ : Bool, k_ex21383021_ : Bool -/
+/-- Type quantifiers: k_ex21396033_ : Bool, k_ex21396032_ : Bool -/
 def csr_access_type (op : csrop) (rd_is_x0 : Bool) (rs1_imm_is_zero : Bool) : CSRAccessType :=
   match (op, rd_is_x0, rs1_imm_is_zero) with
   | (.CSRRW, true, _) => CSRWrite
@@ -873,6 +873,30 @@ def read_CSR (b__0 : (BitVec 12)) : SailM (BitVec 64) := do
       else readReg satp)
   else
   (do
+  if ((b__0 == (0x14D#12 : (BitVec 12))) : Bool)
+  then
+    (do
+      if ((← (inVirtualPrivilege ())) : Bool)
+      then (pure (Sail.BitVec.extractLsb (← readReg vstimecmp) (xlen -i 1) 0))
+      else (pure (Sail.BitVec.extractLsb (← readReg stimecmp) (xlen -i 1) 0)))
+  else
+  (do
+  if (((b__0 == (0x15D#12 : (BitVec 12))) && (xlen == 32)) : Bool)
+  then
+    (do
+      if ((← (inVirtualPrivilege ())) : Bool)
+      then (pure (Sail.BitVec.extractLsb (← readReg vstimecmp) 63 32))
+      else (pure (Sail.BitVec.extractLsb (← readReg stimecmp) 63 32)))
+  else
+  (do
+  if ((b__0 == (0x24D#12 : (BitVec 12))) : Bool)
+  then (pure (Sail.BitVec.extractLsb (← readReg vstimecmp) (xlen -i 1) 0))
+  else
+  (do
+  if (((b__0 == (0x25D#12 : (BitVec 12))) && (xlen == 32)) : Bool)
+  then (pure (Sail.BitVec.extractLsb (← readReg vstimecmp) 63 32))
+  else
+  (do
   if ((b__0 == (0x011#12 : (BitVec 12))) : Bool)
   then readReg ssp
   else
@@ -910,7 +934,7 @@ def read_CSR (b__0 : (BitVec 12)) : SailM (BitVec 64) := do
   then (pure (Sail.BitVec.extractLsb (← readReg minstret) 63 32))
   else
     (internal_error "postlude/csr_end.sail" 17
-      (HAppend.hAppend "Read from CSR that does not exist: " (BitVec.toFormatted b__0))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+      (HAppend.hAppend "Read from CSR that does not exist: " (BitVec.toFormatted b__0))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 def write_CSR (b__0 : (BitVec 12)) (value : (BitVec 64)) : SailM (Result (BitVec 64) Unit) := do
   if ((b__0 == (0x301#12 : (BitVec 12))) : Bool)
@@ -1965,6 +1989,48 @@ def write_CSR (b__0 : (BitVec 12)) (value : (BitVec 64)) : SailM (Result (BitVec
           (pure (Ok (← readReg satp)))))
   else
   (do
+  if ((b__0 == (0x14D#12 : (BitVec 12))) : Bool)
+  then
+    (do
+      if ((← (inVirtualPrivilege ())) : Bool)
+      then
+        (do
+          writeReg vstimecmp (Sail.BitVec.updateSubrange (← readReg vstimecmp) (xlen -i 1) 0 value)
+          (pure (Ok (Sail.BitVec.extractLsb (← readReg vstimecmp) (xlen -i 1) 0))))
+      else
+        (do
+          writeReg stimecmp (Sail.BitVec.updateSubrange (← readReg stimecmp) (xlen -i 1) 0 value)
+          (pure (Ok (Sail.BitVec.extractLsb (← readReg stimecmp) (xlen -i 1) 0)))))
+  else
+  (do
+  if (((b__0 == (0x15D#12 : (BitVec 12))) && (xlen == 32)) : Bool)
+  then
+    (do
+      if ((← (inVirtualPrivilege ())) : Bool)
+      then
+        (do
+          writeReg vstimecmp (Sail.BitVec.updateSubrange (← readReg vstimecmp) 63 32 value)
+          (pure (Ok (Sail.BitVec.extractLsb (← readReg vstimecmp) 63 32))))
+      else
+        (do
+          writeReg stimecmp (Sail.BitVec.updateSubrange (← readReg stimecmp) 63 32 value)
+          (pure (Ok (Sail.BitVec.extractLsb (← readReg stimecmp) 63 32)))))
+  else
+  (do
+  if ((b__0 == (0x24D#12 : (BitVec 12))) : Bool)
+  then
+    (do
+      writeReg vstimecmp (Sail.BitVec.updateSubrange (← readReg vstimecmp) (xlen -i 1) 0 value)
+      (pure (Ok (Sail.BitVec.extractLsb (← readReg vstimecmp) (xlen -i 1) 0))))
+  else
+  (do
+  if (((b__0 == (0x25D#12 : (BitVec 12))) && (xlen == 32)) : Bool)
+  then
+    (do
+      writeReg vstimecmp (Sail.BitVec.updateSubrange (← readReg vstimecmp) 63 32 value)
+      (pure (Ok (Sail.BitVec.extractLsb (← readReg vstimecmp) 63 32))))
+  else
+  (do
   if ((b__0 == (0x011#12 : (BitVec 12))) : Bool)
   then
     (do
@@ -1972,7 +2038,7 @@ def write_CSR (b__0 : (BitVec 12)) (value : (BitVec 64)) : SailM (Result (BitVec
       (pure (Ok (← readReg ssp))))
   else
     (internal_error "postlude/csr_end.sail" 23
-      (HAppend.hAppend "Write to CSR that does not exist: " (BitVec.toFormatted b__0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+      (HAppend.hAppend "Write to CSR that does not exist: " (BitVec.toFormatted b__0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 def doCSR (csr : (BitVec 12)) (rs1_val : (BitVec 64)) (rd : regidx) (op : csrop) (access_type : CSRAccessType) : SailM ExecutionResult := do
   match (← (check_CSR_result csr (← readReg cur_privilege) access_type)) with

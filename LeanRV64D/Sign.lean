@@ -225,11 +225,11 @@ open AmocasOddRegisterReservedBehavior
 open Allowed_Accesses
 open AllowedCBIE
 
-/-- Type quantifiers: k_ex21379631_ : Nat, List.elem k_ex21379631_ [16, 32, 64, 128] -/
-def float_is_positive (op : (BitVec k_ex21379631_)) : Bool :=
+/-- Type quantifiers: k_ex21392596_ : Nat, List.elem k_ex21392596_ [16, 32, 64, 128] -/
+def float_is_positive (op : (BitVec k_ex21392596_)) : Bool :=
   (is_highest_zero op)
 
-/-- Type quantifiers: k_ex21379633_ : Nat, List.elem k_ex21379633_ [16, 32, 64, 128] -/
-def float_is_negative (op : (BitVec k_ex21379633_)) : Bool :=
+/-- Type quantifiers: k_ex21392598_ : Nat, List.elem k_ex21392598_ [16, 32, 64, 128] -/
+def float_is_negative (op : (BitVec k_ex21392598_)) : Bool :=
   (is_highest_one op)
 

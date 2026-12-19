@@ -1020,6 +1020,10 @@ def csr_name_map_backwards (arg_ : String) : SailM (BitVec 12) := do
     | "hgatp" => (pure (some 0x680#12))
     | "vsatp" => (pure (some 0x280#12))
     | "satp" => (pure (some 0x180#12))
+    | "stimecmp" => (pure (some 0x14D#12))
+    | "stimecmph" => (pure (some 0x15D#12))
+    | "vstimecmp" => (pure (some 0x24D#12))
+    | "vstimecmph" => (pure (some 0x25D#12))
     | "ssp" => (pure (some 0x011#12))
     | "cycle" => (pure (some 0xC00#12))
     | "time" => (pure (some 0xC01#12))
@@ -1106,6 +1110,32 @@ def is_ssp_accessible (priv : Privilege) : SailM Bool := do
       ((pure ((_get_MEnvcfg_SSE (← readReg menvcfg)) == 1#1)) <&&> (do
         ((pure ((_get_HEnvcfg_SSE (← (read_henvcfg ()))) == 1#1)) <&&> (do
           (pure ((_get_SEnvcfg_SSE (← (read_senvcfg ()))) == 1#1))))))))
+
+def _get_Counteren_TM (v : (BitVec 32)) : (BitVec 1) :=
+  (Sail.BitVec.extractLsb v 1 1)
+
+def is_stimecmp_accessible (priv : Privilege) : SailM Bool := do
+  ((currentlyEnabled Ext_S) <&&> (do
+    ((currentlyEnabled Ext_Sstc) <&&> (do
+      match priv with
+      | .Machine => (pure true)
+      | .Supervisor =>
+        ((pure ((_get_Counteren_TM (← readReg mcounteren)) == 1#1)) <&&> (do
+          (pure ((_get_MEnvcfg_STCE (← readReg menvcfg)) == 1#1))))
+      | .User => (pure false)
+      | .VirtualSupervisor =>
+        ((pure ((_get_Counteren_TM (← readReg mcounteren)) == 1#1)) <&&> (do
+          ((pure ((_get_MEnvcfg_STCE (← readReg menvcfg)) == 1#1)) <&&> (do
+            ((pure ((_get_Counteren_TM (← readReg hcounteren)) == 1#1)) <&&> (do
+              (pure ((_get_HEnvcfg_STCE (← (read_henvcfg ()))) == 1#1))))))))
+      | .VirtualUser => (pure false)))))
+
+def is_vstimecmp_accessible (priv : Privilege) : SailM Bool := do
+  ((currentlyEnabled Ext_H) <&&> (do
+    ((currentlyEnabled Ext_Sstc) <&&> (do
+      ((pure (priv == Machine)) <||> (do
+        ((pure ((_get_Counteren_TM (← readReg mcounteren)) == 1#1)) <&&> (do
+          (pure ((_get_MEnvcfg_STCE (← readReg menvcfg)) == 1#1))))))))))
 
 def sys_pmp_count : Int := 16
 
@@ -1620,6 +1650,22 @@ def is_CSR_accessible (b__0 : (BitVec 12)) (g__20 : Privilege) (g__21 : CSRAcces
   then (is_satp_accessible g__20)
   else
   (do
+  if ((b__0 == (0x14D#12 : (BitVec 12))) : Bool)
+  then (is_stimecmp_accessible g__20)
+  else
+  (do
+  if ((b__0 == (0x15D#12 : (BitVec 12))) : Bool)
+  then (pure ((← (is_stimecmp_accessible g__20)) && (xlen == 32)))
+  else
+  (do
+  if ((b__0 == (0x24D#12 : (BitVec 12))) : Bool)
+  then (is_vstimecmp_accessible g__20)
+  else
+  (do
+  if ((b__0 == (0x25D#12 : (BitVec 12))) : Bool)
+  then (pure ((← (is_vstimecmp_accessible g__20)) && (xlen == 32)))
+  else
+  (do
   if ((b__0 == (0x011#12 : (BitVec 12))) : Bool)
   then (is_ssp_accessible g__20)
   else
@@ -1655,7 +1701,7 @@ def is_CSR_accessible (b__0 : (BitVec 12)) (g__20 : Privilege) (g__21 : CSRAcces
     ((currentlyEnabled Ext_Zicntr) <&&> (do
       ((pure (xlen == 32)) <&&> (do
         (counter_enabled 2 g__20)))))
-  else (pure false))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  else (pure false))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 def Mk_Medeleg (v : (BitVec 64)) : (BitVec 64) :=
   v
@@ -2963,7 +3009,7 @@ def _set_Satp64_Mode (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 4)) : Sail
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Satp64_Mode r v)
 
-/-- Type quantifiers: vectored_alignment_exp : Nat, k_ex21382448_ : Bool, direct_alignment_exp : Nat, k_ex21382446_
+/-- Type quantifiers: vectored_alignment_exp : Nat, k_ex21395459_ : Bool, direct_alignment_exp : Nat, k_ex21395457_
   : Bool, 2 ≤ direct_alignment_exp ∧ direct_alignment_exp ≤ 24, 2 ≤ vectored_alignment_exp
   ∧ vectored_alignment_exp ≤ 24 -/
 def legalize_tvec (o : (BitVec 64)) (v : (BitVec 64)) (direct_supported : Bool) (direct_alignment_exp : Nat) (vectored_supported : Bool) (vectored_alignment_exp : Nat) : SailM (BitVec 64) := do
@@ -3026,7 +3072,7 @@ def _set_Mcause_IsInterrupt (r_ref : (RegisterRef (BitVec 64))) (v : (BitVec 1))
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Mcause_IsInterrupt r v)
 
-/-- Type quantifiers: k_ex21382450_ : Bool -/
+/-- Type quantifiers: k_ex21395461_ : Bool -/
 def legalize_cause (o : (BitVec 64)) (v : (BitVec 64)) (is_scause : Bool) : SailM (BitVec 64) := SailME.run do
   let v := (Mk_Mcause v)
   let code := (_get_Mcause_Cause v)
@@ -3182,9 +3228,6 @@ def _set_Counterin_IR (r_ref : (RegisterRef (BitVec 32))) (v : (BitVec 1)) : Sai
   let r ← do (reg_deref r_ref)
   writeRegRef r_ref (_update_Counterin_IR r v)
 
-def _get_Counteren_TM (v : (BitVec 32)) : (BitVec 1) :=
-  (Sail.BitVec.extractLsb v 1 1)
-
 def _update_Counteren_TM (v : (BitVec 32)) (x : (BitVec 1)) : (BitVec 32) :=
   (Sail.BitVec.updateSubrange v 1 1 x)
 
@@ -3222,7 +3265,7 @@ def undefined_Sstatus (_ : Unit) : SailM (BitVec 64) := do
 def Mk_Sstatus (v : (BitVec 64)) : (BitVec 64) :=
   v
 
-/-- Type quantifiers: k_ex21382476_ : Bool -/
+/-- Type quantifiers: k_ex21395487_ : Bool -/
 def lower_mstatus (m : (BitVec 64)) (virt : Bool) : SailM (BitVec 64) := do
   let s := (Mk_Sstatus (zeros (n := 64)))
   (pure (_update_Sstatus_SIE
@@ -3266,7 +3309,7 @@ def lift_sstatus (m : (BitVec 64)) (s : (BitVec 64)) : (BitVec 64) :=
             (_get_Sstatus_FS s)) (_get_Sstatus_VS s)) (_get_Sstatus_SPP s)) (_get_Sstatus_SPIE s))
     (_get_Sstatus_SIE s))
 
-/-- Type quantifiers: k_ex21382477_ : Bool -/
+/-- Type quantifiers: k_ex21395488_ : Bool -/
 def legalize_sstatus (m : (BitVec 64)) (v : (BitVec 64)) (virt : Bool) : SailM (BitVec 64) := do
   let s := (Mk_Sstatus (zero_extend (m := 64) v))
   let s ← do
@@ -3425,7 +3468,7 @@ def get_vmid (stage : TranslationStage) : SailM (BitVec (if ( 64 = 32  : Bool) t
   then (pure (zeros (n := 14)))
   else (pure (_get_Hgatp64_VMID (Mk_Hgatp64 (← readReg hgatp))))
 
-/-- Type quantifiers: k_ex21382478_ : Bool -/
+/-- Type quantifiers: k_ex21395489_ : Bool -/
 def legalize_satp (arch : Architecture) (is_vsatp : Bool) (prev_value : (BitVec 64)) (written_value : (BitVec 64)) : SailM (BitVec 64) := do
   let s := (Mk_Satp64 written_value)
   let s :=

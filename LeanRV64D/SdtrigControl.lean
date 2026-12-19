@@ -297,7 +297,7 @@ def textra_match (t : TExtra) (priv : Privilege) : SailM Bool := do
   ((mhselect_match t) <&&> (do
     (sselect_match t priv)))
 
-/-- Type quantifiers: k_ex21382730_ : Bool -/
+/-- Type quantifiers: k_ex21395741_ : Bool -/
 def icount_match (t : ICount) (priv : Privilege) (reentrance : Bool) : SailM Bool := do
   ((pure (not ((t.action == TA_Breakpoint) && reentrance))) <&&> (do
     (pure ((← (textra_match t.textra priv)) && (match priv with
@@ -307,7 +307,7 @@ def icount_match (t : ICount) (priv : Privilege) (reentrance : Bool) : SailM Boo
         | .VirtualSupervisor => t.modes.vs
         | .VirtualUser => t.modes.vu : Bool)))))
 
-/-- Type quantifiers: k_ex21382731_ : Bool -/
+/-- Type quantifiers: k_ex21395742_ : Bool -/
 def match_icount_triggers (priv : Privilege) (reentrance : Bool) : SailM Unit := do
   if ((not (← (currentlyEnabled Ext_Sdtrig))) : Bool)
   then (pure ())
@@ -524,7 +524,7 @@ def is_negative_match (t_match : Trig_Match) : Bool :=
   | .TM_NOT_MASK_HI => true
   | _ => false
 
-/-- Type quantifiers: k_ex21382736_ : Bool, maskmax : Nat, width : Nat, 0 < width ∧
+/-- Type quantifiers: k_ex21395747_ : Bool, maskmax : Nat, width : Nat, 0 < width ∧
   width ≤ max_mem_access, 1 ≤ maskmax ∧ maskmax ≤ (64 - 1) -/
 def compare_address (t_match : Trig_Match) (maskmax : Nat) (match_all : Bool) (addr : (BitVec 64)) (width : Nat) (tdata2 : (BitVec 64)) : SailM (Option (BitVec 64)) := SailME.run do
   let span :=
@@ -797,7 +797,7 @@ def loop_chain_state_name_backwards_matches (arg_ : String) : Bool :=
   | "in-chain-without-match" => true
   | _ => false
 
-/-- Type quantifiers: k_ex21382745_ : Bool -/
+/-- Type quantifiers: k_ex21395756_ : Bool -/
 def match_memory_triggers (priv : Privilege) (payload : MemoryTriggerPayload) (hit : Hit) (is_gva : Bool) : SailM (Option (Trig_Action × Nat × (BitVec 64) × Bool)) := do
   sail_assert (num_triggers >b 0) "extensions/Sdtrig/sdtrig_control.sail:449.25-449.26"
   sail_assert ((hit == Hit_before) || (hit == Hit_imm_after)) "extensions/Sdtrig/sdtrig_control.sail:455.49-455.50"
@@ -823,11 +823,11 @@ def match_memory_triggers (priv : Privilege) (payload : MemoryTriggerPayload) (h
                 match t.match_info with
                 | none =>
                   (do
-                    let (a__1600, chain_priority) ← (( do
+                    let (a__1739, chain_priority) ← (( do
                       if ((bne chain_state InChainWithoutMatch) : Bool)
                       then
                         (do
-                          let (a__1601, chain_priority) ← (( do
+                          let (a__1740, chain_priority) ← (( do
                             match (← (match_mcontrol6 i t priv payload)) with
                             | none => (pure (none, chain_priority))
                             | .some (tval, mvariant) =>
@@ -841,10 +841,10 @@ def match_memory_triggers (priv : Privilege) (payload : MemoryTriggerPayload) (h
                                     chain_priority := chain_priority
                                     priv := priv }), chain_priority))) ) : SailM
                             ((Option mcontrol_match_info) × Nat) )
-                          (pure (a__1601, chain_priority)))
+                          (pure (a__1740, chain_priority)))
                       else (pure (none, chain_priority)) ) : SailM
                       ((Option mcontrol_match_info) × Nat) )
-                    (pure (a__1600, chain_priority)))
+                    (pure (a__1739, chain_priority)))
                 | .some { chain_priority := trig_priority, tval := _, priv := _, mvariant := _, is_gva := _, hit := _ } =>
                   (do
                     sail_assert ((chain_state == NotInChain) || (chain_state == InChainWithMatch)) "extensions/Sdtrig/sdtrig_control.sail:489.78-489.79"
@@ -975,13 +975,13 @@ def clear_mcontrol6_matches (_ : Unit) : SailM Unit := do
           | _ => (pure ())
       (pure loop_vars))
 
-/-- Type quantifiers: k_ex21382746_ : Bool -/
+/-- Type quantifiers: k_ex21395757_ : Bool -/
 def match_memory_trigger_before (priv : Privilege) (payload : MemoryTriggerPayload) (is_gva : Bool) : SailM (Option (Trig_Action × Nat × (BitVec 64) × Bool)) := do
   if ((not (← (currentlyEnabled Ext_Sdtrig))) : Bool)
   then (pure none)
   else (match_memory_triggers priv payload Hit_before is_gva)
 
-/-- Type quantifiers: k_ex21382747_ : Bool -/
+/-- Type quantifiers: k_ex21395758_ : Bool -/
 def match_memory_trigger_after (priv : Privilege) (payload : MemoryTriggerPayload) (is_gva : Bool) : SailM Unit := do
   if ((not (← (currentlyEnabled Ext_Sdtrig))) : Bool)
   then (pure ())
@@ -1006,7 +1006,7 @@ def fire_pending_before_triggers (_pti : (Trig_Action × Nat × (BitVec 64) × B
           (if ((not s.chain) : Bool)
           then
             (match s.match_info with
-            | .some { hit := hit, chain_priority := chain_priority, tval := g__22, priv := g__23, mvariant := g__24, is_gva := g__25 } =>
+            | .some { hit := hit, chain_priority := chain_priority, tval := g__23, priv := g__24, mvariant := g__25, is_gva := g__26 } =>
               (if ((hit == Hit_before) : Bool)
               then (pure (Max.max max_pending_priority chain_priority))
               else (pure max_pending_priority))
@@ -1026,7 +1026,7 @@ def fire_pending_before_triggers (_pti : (Trig_Action × Nat × (BitVec 64) × B
       | .T_mcontrol6 s =>
         (do
           match s.match_info with
-          | .some { hit := hit, chain_priority := chain_priority, tval := g__26, priv := g__27, mvariant := g__28, is_gva := g__29 } =>
+          | .some { hit := hit, chain_priority := chain_priority, tval := g__27, priv := g__28, mvariant := g__29, is_gva := g__30 } =>
             (do
               if ((hit == Hit_before) : Bool)
               then
