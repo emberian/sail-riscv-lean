@@ -67,14 +67,27 @@ own effects:
 - `plat_term_read`, `get_16_random_bits`: a finite choice over all values
   (console input and entropy come from the environment).
 - `sys_enable_experimental_extensions`: `false`.
-- Reservations: `match_reservation` and `valid_reservation` are pure in the
-  Sail source (`model/sys/sys_reservation.sail`), so they cannot read a
-  reservation cell. The hart keeps no reservation: `load_reservation` and
-  `cancel_reservation` do nothing, `match_reservation` and `valid_reservation`
-  are `false`, so every SC fails without writing memory. Each step of this is
-  allowed behaviour; the ISA's eventual-success guarantee for constrained
-  LR/SC loops is not met. A reservation kept in machine state needs those two
-  functions declared `impure` in the Sail source.
+
+The LR/SC reservation is not an extern here: `regen/sail-riscv.patch` makes it
+state of the hart in `model/sys/sys_reservation.sail`, two registers
+(`reservation_valid`, `reservation_addr`) with `load_reservation`,
+`match_reservation`, `cancel_reservation` and `valid_reservation` written in
+Sail over them, following sail-riscv's C emulator (`riscv_model_impl.cpp`):
+
+- LR records its physical address and makes the reservation valid.
+- An SC succeeds when the reservation is valid and its address lies in the
+  reservation set: the naturally aligned 2^`reservation_set_size_exp` bytes
+  (8 here) around the reserved address, or that address alone when
+  `require_exact_reservation_addr` is set. Every SC, successful or not,
+  cancels the reservation; an SC to another address fails without writing.
+- Reset cancels it. An xRET cancels it when `invalidate_on_xret` is set; a
+  store of this hart that hits the reservation set cancels it when
+  `invalidate_on_same_hart_store` is set (both are off here, as upstream).
+  Traps leave it.
+
+These are the platform's choices where the ISA leaves one. The model has one
+hart: nothing else invalidates the reservation. LR/SC sequences that the ISA
+guarantees to succeed eventually succeed here on their first try.
 
 The 67 floating-point functions (`riscv_f*`) remain axioms.
 
@@ -181,7 +194,7 @@ This work was funded by a grant provided by the [Ethereum Foundation](https://et
 
 # Statistics
 
-Lines: 106,927 (this configuration)  
+Lines: 107,176 (this configuration)  
 Definitions: 4,616  
 Inductive definitions: 194  
 Abbreviations: 188  

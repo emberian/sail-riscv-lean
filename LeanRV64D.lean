@@ -95,6 +95,7 @@ import LeanRV64D.CfiTypes
 import LeanRV64D.ZicfilpRegs
 import LeanRV64D.StateenAccessChecks
 import LeanRV64D.PmUtils
+import LeanRV64D.SysReservation
 import LeanRV64D.SysControl
 import LeanRV64D.SimpleInterruptGenerator
 import LeanRV64D.Platform
@@ -417,6 +418,8 @@ def sail_model_init (x_0 : Unit) : SailM Unit := do
   writeReg tcontrol (Mk_TControl (zeros (n := 64)))
   writeReg scontext (Mk_SContext (zeros (n := 64)))
   writeReg mcontext (Mk_MContext (zeros (n := 64)))
+  writeReg reservation_valid false
+  writeReg reservation_addr (zeros (n := 64))
   writeReg pc_reset_address (zeros (n := 64))
   writeReg htif_tohost_base none
   writeReg htif_tohost (zeros (n := 64))

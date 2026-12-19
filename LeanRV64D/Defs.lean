@@ -1758,6 +1758,8 @@ inductive Register : Type where
   | htif_tohost
   | htif_tohost_base
   | pc_reset_address
+  | reservation_addr
+  | reservation_valid
   | elp
   | mcontext
   | scontext
@@ -1975,6 +1977,8 @@ abbrev RegisterType : Register → Type
   | .htif_tohost => (BitVec 64)
   | .htif_tohost_base => (Option (BitVec (if ( 64 = 32  : Bool) then 34 else 64)))
   | .pc_reset_address => (BitVec 64)
+  | .reservation_addr => (BitVec (if ( 64 = 32  : Bool) then 34 else 64))
+  | .reservation_valid => Bool
   | .elp => (BitVec 1)
   | .mcontext => (BitVec 64)
   | .scontext => (BitVec 64)

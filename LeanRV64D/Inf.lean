@@ -225,8 +225,8 @@ open AmocasOddRegisterReservedBehavior
 open Allowed_Accesses
 open AllowedCBIE
 
-/-- Type quantifiers: k_ex21392594_ : Nat, List.elem k_ex21392594_ [16, 32, 64, 128] -/
-def float_is_inf (op : (BitVec k_ex21392594_)) : Bool :=
+/-- Type quantifiers: k_ex21392650_ : Nat, List.elem k_ex21392650_ [16, 32, 64, 128] -/
+def float_is_inf (op : (BitVec k_ex21392650_)) : Bool :=
   let { exp := exp, mantissa := mantissa, sign := _ } := (float_decompose op)
   ((is_all_ones exp) && (is_all_zeros mantissa))
 

@@ -19,6 +19,7 @@ import LeanRV64D.SdtrigRegs
 import LeanRV64D.SdtrigControl
 import LeanRV64D.ZicfilpRegs
 import LeanRV64D.StateenAccessChecks
+import LeanRV64D.SysReservation
 
 set_option maxHeartbeats 1_000_000_000
 set_option maxRecDepth 1_000_000
@@ -423,7 +424,7 @@ def tval (excinfo : (Option (BitVec 64))) : (BitVec 64) :=
   | .some e => e
   | none => (zeros (n := 64))
 
-/-- Type quantifiers: k_ex21395764_ : Bool -/
+/-- Type quantifiers: k_ex21395820_ : Bool -/
 def track_trap (p : Privilege) (is_interrupt : Bool) (cause : (BitVec 6)) : SailM Unit := do
   (pure (long_csr_write_callback (← (csr_name_map_backwards "mstatus"))
       (← (csr_name_map_backwards "mstatush")) (← (read_mstatus ()))))
