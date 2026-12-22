@@ -135,6 +135,24 @@ index f49a98a1..1cb42aef 100644
      Ext_Sscsrind => 3, // > Smcsrind
      Ext_Supm => 3, // > U
      Ext_Svnapot => 3, // > Sv39
+diff --git a/model/postlude/insts_end.sail b/model/postlude/insts_end.sail
+index 07d49ad9..3d7b0ba1 100644
+--- a/model/postlude/insts_end.sail
++++ b/model/postlude/insts_end.sail
+@@ -30,6 +30,13 @@ mapping clause assembly = C_ILLEGAL(s) <-> "c.illegal" ^ spc() ^ hex_bits_16(s)
+ end extension
+ end extensionName
+ end hartSupports
++
++// The clause of an extension is in its module. An extension whose module this project selection
++// leaves out is not enabled, and the configuration must not say that the hart supports it.
++function clause currentlyEnabled(ext) = {
++  assert(not(hartSupports(ext)), "the hart supports an extension whose module is not in this build");
++  false
++}
+ end currentlyEnabled
+ end instruction
+ end execute
 diff --git a/model/postlude/step.sail b/model/postlude/step.sail
 index 975cb5e7..9b4f5534 100644
 --- a/model/postlude/step.sail

@@ -291,7 +291,7 @@ def require_Sv32 (ext_name : String) : Bool :=
     false)
   else true
 
-/-- Type quantifiers: k_ex21320431_ : Bool -/
+/-- Type quantifiers: k_ex21320463_ : Bool -/
 def check_mutable_misa_for_extension (ext : String) (mutable_ext_misa : Bool) : Bool :=
   if (mutable_ext_misa : Bool)
   then
@@ -368,7 +368,7 @@ def require_Sv39 (ext_name : String) : Bool :=
     false)
   else true
 
-/-- Type quantifiers: k_ex21320432_ : Bool -/
+/-- Type quantifiers: k_ex21320464_ : Bool -/
 def check_sha_dependency (name : String) (supported : Bool) : Bool :=
   if ((not supported) : Bool)
   then
@@ -380,7 +380,7 @@ def check_sha_dependency (name : String) (supported : Bool) : Bool :=
     false)
   else true
 
-/-- Type quantifiers: k_ex21320434_ : Bool, k_ex21320433_ : Bool -/
+/-- Type quantifiers: k_ex21320466_ : Bool, k_ex21320465_ : Bool -/
 def check_shgatpa_mode (sv_name : String) (satp_supported : Bool) (hgatp_supported : Bool) : Bool :=
   if ((satp_supported && (not hgatp_supported)) : Bool)
   then
@@ -393,7 +393,7 @@ def check_shgatpa_mode (sv_name : String) (satp_supported : Bool) (hgatp_support
     false)
   else true
 
-/-- Type quantifiers: k_ex21320436_ : Bool, k_ex21320435_ : Bool -/
+/-- Type quantifiers: k_ex21320468_ : Bool, k_ex21320467_ : Bool -/
 def check_shvsatpa_mode (sv_name : String) (satp_supported : Bool) (vsatp_supported : Bool) : Bool :=
   if ((satp_supported && (not vsatp_supported)) : Bool)
   then
@@ -836,7 +836,7 @@ def undefined_pma_check_opts (_ : Unit) : SailM pma_check_opts := do
           ssccptr := ← (do (undefined_bool ()))
           svadu := ← (do (undefined_bool ())) })
 
-/-- Type quantifiers: k_ex21320437_ : Bool -/
+/-- Type quantifiers: k_ex21320469_ : Bool -/
 def check_pma_regions (regions : (List PMA_Region)) (prev_base : (BitVec 64)) (prev_size : (BitVec 64)) (check_opts : pma_check_opts) (found_valid_svadu_pma : Bool) : Bool := ExceptM.run do
   match regions with
   | [] =>
@@ -1098,7 +1098,7 @@ def check_pmp (_ : Unit) : Bool :=
     valid)
   else valid
 
-/-- Type quantifiers: k_ex21320438_ : Bool -/
+/-- Type quantifiers: k_ex21320470_ : Bool -/
 def check_required_xtval_option (ext_name : String) (name : String) (value : Bool) : Bool :=
   if ((not value) : Bool)
   then
@@ -2418,7 +2418,7 @@ def check_extension_param_constraints (_ : Unit) : Bool :=
     valid)
   else valid
 
-/-- Type quantifiers: k_ex21320446_ : Bool -/
+/-- Type quantifiers: k_ex21320478_ : Bool -/
 def check_stateen_bit_feature (name : String) (c : CSRBitConfig) (feature_supported : Bool) : Bool :=
   if (((bne c CSRBit_ReadOnlyZero) && (not feature_supported)) : Bool)
   then

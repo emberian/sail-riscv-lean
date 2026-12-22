@@ -260,7 +260,7 @@ def is_supported_match_size (address_access_sizes : supported_address_access_siz
           | 64 => (pure address_access_sizes.bits64)
           | _ => (pure address_access_sizes.bits128)))
 
-/-- Type quantifiers: k_ex21320000_ : Bool, k_ex21319999_ : Bool, k_ex21319998_ : Bool -/
+/-- Type quantifiers: k_ex21320032_ : Bool, k_ex21320031_ : Bool, k_ex21320030_ : Bool -/
 def legalize_accesses (allowed : Allowed_Accesses) (load : Bool) (store : Bool) (execute : Bool) : (Bool × Bool × Bool) :=
   match allowed with
   | .Allow_Only_R => (load, false, false)
@@ -273,7 +273,7 @@ def legalize_accesses (allowed : Allowed_Accesses) (load : Bool) (store : Bool) 
   | .Allow_Any_Two => (load, store, execute)
   | .Allow_All => (load, store, execute)
 
-/-- Type quantifiers: k_ex21320003_ : Bool, k_ex21320002_ : Bool, k_ex21320001_ : Bool -/
+/-- Type quantifiers: k_ex21320035_ : Bool, k_ex21320034_ : Bool, k_ex21320033_ : Bool -/
 def are_supported_accesses (allowed : Allowed_Accesses) (load : Bool) (store : Bool) (execute : Bool) : Bool :=
   match allowed with
   | .Allow_Only_R => (not (store || execute))

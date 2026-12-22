@@ -227,7 +227,7 @@ open AmocasOddRegisterReservedBehavior
 open Allowed_Accesses
 open AllowedCBIE
 
-/-- Type quantifiers: k_ex21317255_ : Bool, k_ex21317254_ : Bool -/
+/-- Type quantifiers: k_ex21317283_ : Bool, k_ex21317282_ : Bool -/
 def neq_bool (x : Bool) (y : Bool) : Bool :=
   (! (x == y))
 
